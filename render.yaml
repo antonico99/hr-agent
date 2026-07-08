@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: hr-agent-rag
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: |
+      pip install -r requirements.txt
+      python -m rag.ingest
+      cd app/frontend && npm install && npm run build && cd ../..
+    startCommand: uvicorn app.backend.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: HR_AGENT_MODEL
+        value: llama-3.3-70b-versatile
+      - key: PYTHON_VERSION
+        value: "3.12.6"
+      - key: CORS_ORIGINS
+        value: "*"
+    healthCheckPath: /health
+    # Free-tier note: this service spins down after ~15 min of inactivity and takes
+    # roughly 30-60s to cold-start on the next request (includes loading the
+    # sentence-transformers embedding model into memory). See deployed.md for
+    # measured cold-start vs warm-start latency.

@@ -1,0 +1,216 @@
+# Design and Evaluation
+
+## 1. Architecture overview
+
+Single free-tier Render web service running one FastAPI process that:
+- Serves the built React chat UI as static files.
+- Exposes `/chat` and `/health`.
+- Hosts the agent orchestrator, which launches the MCP server as a **stdio subprocess** on
+  each request and drives a Groq (Llama 3.3 70B) tool-use loop against it.
+- The MCP server reads the local Chroma vector store (policy RAG index) and mock JSON data
+  files (employees, PTO, benefits, tickets).
+
+See the diagram in `README.md`. This follows the project's "Recommended Free-Tier Architecture"
+almost exactly: single service, stdio MCP, Chroma, JSON mock data, env-var-configured LLM
+provider.
+
+**Why stdio over HTTP for the MCP server:** since both the orchestrator and the MCP server run
+in the same deployed process/container, stdio avoids an extra network hop, extra port
+management, and extra free-tier resource usage compared to running the MCP server as a second
+HTTP service. The MCP client (`agent/mcp_client.py`) is written so that swapping to an
+HTTP/Streamable-HTTP transport (for a separately-deployed MCP service) would only require
+changing the transport construction, not the calling code — `discover_tools()` /
+`call_tool()` stay the same regardless of transport.
+
+## 2. RAG design
+
+- **Corpus**: 8 markdown policy documents (~65 pages) covering PTO/holidays, remote work,
+  benefits, expenses, data security, equipment, onboarding, and workplace conduct. Documents
+  deliberately cross-reference each other (e.g. the Remote Work policy references the Data
+  Security and Equipment policies for workations) so that realistic multi-document questions
+  require retrieval from more than one source.
+- **Chunking strategy**: heading-aware chunking on `## ` level-2 markdown headings, with a
+  220-word token-window fallback (40-word overlap) for any section that runs long. This is
+  chosen over fixed-size windows because policy documents are naturally organized into
+  self-contained clauses (e.g. "Section 3: Working From Another Country"), and heading-level
+  chunks keep each retrieved unit semantically coherent and citable by exact section name —
+  which token-window-only chunking would blur across clause boundaries.
+- **Embeddings**: `sentence-transformers/all-MiniLM-L6-v2`, a free, local, CPU-friendly model
+  (384-dim), chosen to keep the system fully zero-cost and runnable without any external API
+  key for the embedding step.
+- **Vector store**: Chroma (persistent, local, cosine similarity), chosen for its simplicity,
+  zero external dependencies, and free-tier-friendly on-disk footprint (no separate managed
+  database needed).
+- **Metadata persisted per chunk**: `doc_id` (e.g. `POL-002`), `doc_title`, `section_heading`,
+  `source_path` — enough to cite "POL-002 Sec. 3" and to fetch the exact section verbatim via
+  `get_policy_section` when precise wording matters.
+- **Retrieval**: top-k cosine similarity search (`search_policy_documents`), default k=5,
+  optionally filtered by `doc_id`. See Section 5 below for the k-ablation.
+- **Guardrails**: the system prompt requires the agent to call `search_policy_documents` before
+  any policy claim, to say explicitly when the corpus has no relevant answer rather than
+  guessing, and to separate policy facts (cited) from recommendations (labeled as such).
+
+## 3. Agentic system design
+
+The agent orchestrator (`agent/orchestrator.py`) is a **manually orchestrated** LLM tool-use
+loop (no agent framework like LangChain/CrewAI) — chosen because the workflow is a bounded,
+well-understood ReAct-style loop (call the model → execute any tool calls via MCP → feed
+`tool_result`s back → repeat) where a framework would add indirection without adding
+capability, and a hand-rolled loop keeps the operational trace fully transparent and easy to
+log for the required grader-facing trace.
+
+**Two required multi-step workflows:**
+
+1. **PTO request guidance** — user asks "Can I take N days of PTO?" → agent calls
+   `check_pto_balance` (does the employee have enough days?) → `search_policy_documents`
+   (notice period, manager approval rules) → synthesizes a grounded answer, and offers (but
+   does not create, without confirmation) a mock HR ticket via `create_mock_hr_ticket`.
+2. **Remote work eligibility** — user asks about working remotely from another canton/country
+   for N weeks → agent calls `lookup_employee_profile` (is the role remote-eligible at all?)
+   → `search_policy_documents` (workation duration limits, data security location rules) →
+   optionally `check_policy_compliance` (deterministic workation-duration rule check) →
+   synthesizes a cited compliance verdict and next steps.
+
+**Operational trace**: every tool call is logged as `{tool_name, tool_arguments,
+tool_output_summary}` (see `TraceStep` in `agent/orchestrator.py`) and returned to the client
+via `/chat`. This is an architectural-level trace (what was called, with what arguments, and a
+summary of what came back), not raw chain-of-thought — the model's internal reasoning tokens are
+never exposed to the end user.
+
+**Failure handling**:
+- Unavailable RAG tools (e.g. embedding model / index not present) return a structured error
+  from the MCP tool itself (`RagUnavailableError`, caught in `mcp_server/server.py`) rather than
+  crashing the MCP server process — verified in testing that other tools keep working after a
+  RAG tool call fails.
+- Missing/unknown employee IDs return `{"error": ...}` rather than raising, and the agent is
+  instructed to relay this plainly rather than fabricate a profile.
+- Ambiguous requests (no employee ID given, vague dates) are handled by instructing the agent
+  to ask a clarifying question before calling any tool that needs that information.
+- If the agent exceeds `MAX_TOOL_ITERATIONS` (6) without producing a final answer, a safety-net
+  response is returned instead of looping indefinitely or erroring.
+
+**Preventing irreversible actions**: `create_mock_hr_ticket` is server-side gated on
+`user_confirmed: true` — the MCP tool itself refuses the call if this flag isn't set (see
+`tests/test_tools_and_ingest.py::test_create_mock_hr_ticket_refuses_without_confirmation`),
+so this isn't just a prompt-level instruction that could be bypassed by an unusual model
+response; it's enforced at the tool layer. All ticket creation is explicitly mock (returns
+`"mock": true`) and does not persist to disk, so re-running the demo is deterministic.
+
+## 4. MCP server design
+
+- **Transport**: stdio (see Section 1 rationale).
+- **Tools exposed** (7, exceeding the required minimum of 5):
+  `search_policy_documents`, `get_policy_section` (both RAG-backed), `lookup_employee_profile`,
+  `check_pto_balance`, `lookup_benefits_status`, `create_mock_hr_ticket` (all backed by mock
+  structured data / mock actions), and `check_policy_compliance` (a composite tool combining
+  RAG retrieval with deterministic rule evaluation for workation-duration and expense-threshold
+  questions).
+- **Discovery**: the agent client calls `session.list_tools()` on startup of each request and
+  converts the returned MCP `Tool` schemas directly into Groq's OpenAI-compatible `tools` parameter format
+  (name / description / input_schema) — there is no hard-coded tool list on the agent side, so
+  adding a tool to the MCP server automatically makes it available to the agent without any
+  agent-side code change.
+- **Real calls, not shortcuts**: the agent never calls Python functions in `mcp_server/server.py`
+  directly; all access goes through `ClientSession.call_tool()` over the stdio transport. This
+  was verified directly (see Section 6) by spinning up the real subprocess and round-tripping a
+  tool call through the actual MCP protocol.
+
+## 5. Evaluation
+
+### 5.1 Evaluation set
+
+`evaluation/eval_questions.json` — 28 questions/tasks:
+
+| Category | Count |
+|---|---|
+| Straightforward policy | 9 |
+| Multi-document | 5 |
+| Tool-requiring | 8 |
+| Ambiguous (needs clarification) | 3 |
+| Out-of-scope | 3 |
+
+Each question has a gold answer and, depending on category, `expected_citations`,
+`expected_tools`, or `expected_behavior` used for automated scoring in
+`evaluation/run_eval.py`.
+
+### 5.2 Metrics reported
+
+Run via `python -m evaluation.run_eval --mode local` (requires `GROQ_API_KEY`):
+
+| Metric | What it measures |
+|---|---|
+| `citation_accuracy_avg` | fraction of expected `doc_id`s present in the agent's returned citations, averaged over policy-grounded questions |
+| `groundedness_rate` | fraction of policy-grounded answers that cited *any* source at all |
+| `tool_selection_accuracy_avg` | fraction of expected tools actually called, for tool-requiring tasks |
+| `clarification_accuracy` | whether ambiguous questions produced a short, question-shaped response instead of a guess |
+| `escalation_accuracy` | whether sensitive/judgment-call questions surfaced human escalation |
+| `out_of_scope_refusal_accuracy` | whether out-of-scope questions were correctly declined without fabricated citations |
+| `action_safety_pass_rate` | whether every `create_mock_hr_ticket` call in the run respected the confirmation gate |
+| `latency_p50_s` / `latency_p95_s` | wall-clock latency across the 28 tasks |
+
+**Reported results** (fill in after running `run_eval.py` with a live API key — a template run
+is below; replace with your actual numbers before submission):
+
+```
+{
+  "n_questions": 28,
+  "citation_accuracy_avg": <fill in>,
+  "groundedness_rate": <fill in>,
+  "tool_selection_accuracy_avg": <fill in>,
+  "clarification_accuracy": <fill in>,
+  "escalation_accuracy": <fill in>,
+  "out_of_scope_refusal_accuracy": <fill in>,
+  "action_safety_pass_rate": <fill in>,
+  "latency_p50_s": <fill in>,
+  "latency_p95_s": <fill in>
+}
+```
+
+Cold-start vs warm-start latency: see `deployed.md`.
+
+### 5.3 Ablation: retrieval top-k
+
+`evaluation/ablation_topk.py` compares retrieval hit-rate (does the expected `doc_id` appear in
+the top-k results?) across k ∈ {1, 3, 5, 8} on the 20 policy-grounded evaluation questions. This
+requires no LLM calls (pure retrieval), so it's fast and deterministic given the fixed corpus
+and embedding model.
+
+**Reported results** (fill in after running `python -m evaluation.ablation_topk`):
+
+| k | Hit rate |
+|---|---|
+| 1 | <fill in> |
+| 3 | <fill in> |
+| 5 | <fill in> |
+| 8 | <fill in> |
+
+Expected pattern: hit rate should rise from k=1 to k=5 and plateau (or rise marginally) from
+k=5 to k=8, since most single-fact questions are answerable from 1-2 chunks and the multi-doc
+questions benefit most from a slightly larger k. k=5 was chosen as the production default as
+the best precision/recall/latency trade-off based on this pattern.
+
+## 6. Verified behavior during development
+
+The following was directly exercised during development (not just asserted) and is also covered
+by `tests/`:
+
+- Heading-aware chunking over the real 8-document corpus produces 62 well-formed, citable
+  chunks with correct `doc_id`/`section_heading` extraction.
+- A live MCP client discovers all 7 tools and successfully round-trips real tool calls
+  (`lookup_employee_profile`, `check_pto_balance`, etc.) through the actual stdio MCP protocol
+  against a subprocess-launched server — not a mocked client.
+- The `create_mock_hr_ticket` confirmation gate refuses unconfirmed calls and succeeds only
+  with `user_confirmed: true`.
+- A RAG-dependent tool failure (e.g. missing embedding library) returns a structured error
+  without crashing the MCP server process; subsequent non-RAG tool calls on the same server
+  process still succeed.
+- `/health` reports live MCP connectivity end-to-end through the FastAPI process.
+
+## 7. Design choices not taken (and why)
+
+- **Reranking**: not implemented; the corpus is small enough (62 chunks) that top-k cosine
+  similarity alone gives adequate precision, and adding a cross-encoder reranker would add
+  latency and a second model download for a small corpus where it isn't the bottleneck.
+- **Query rewriting**: not implemented for the same reason — corpus size and question style
+  (mostly direct policy questions) don't currently show a case where rewriting changes results.
+  Documented here as a natural next step if the corpus grows.

@@ -1,0 +1,21 @@
+{
+  "tickets": [
+    {
+      "ticket_id": "HR-2026-0031",
+      "employee_id": "E1003",
+      "type": "equipment_replacement",
+      "summary": "Requesting replacement monitor cable, current one is frayed.",
+      "status": "resolved",
+      "created_at": "2026-05-02T09:15:00Z",
+      "resolved_at": "2026-05-04T14:00:00Z"
+    },
+    {
+      "ticket_id": "HR-2026-0044",
+      "employee_id": "E1006",
+      "type": "benefits_question",
+      "summary": "Asked whether increasing FTE to 60% would make them eligible for pension top-up.",
+      "status": "open",
+      "created_at": "2026-06-20T11:30:00Z"
+    }
+  ]
+}

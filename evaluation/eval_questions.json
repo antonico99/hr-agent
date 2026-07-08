@@ -1,0 +1,199 @@
+[
+  {
+    "id": "Q01",
+    "category": "straightforward_policy",
+    "question": "How many PTO days do full-time employees accrue per year?",
+    "gold_answer": "21 days per year (1.75 days/month).",
+    "expected_citations": ["POL-001"]
+  },
+  {
+    "id": "Q02",
+    "category": "straightforward_policy",
+    "question": "How much notice do I need to give for a 2-day PTO request?",
+    "gold_answer": "At least 5 business days in advance.",
+    "expected_citations": ["POL-001"]
+  },
+  {
+    "id": "Q03",
+    "category": "straightforward_policy",
+    "question": "What is the mileage reimbursement rate for using my personal car?",
+    "gold_answer": "CHF 0.70 per km.",
+    "expected_citations": ["POL-004"]
+  },
+  {
+    "id": "Q04",
+    "category": "straightforward_policy",
+    "question": "How many days of paid paternity/partner leave do non-birthing parents get?",
+    "gold_answer": "4 weeks, to be taken within 6 months of the birth or adoption.",
+    "expected_citations": ["POL-003"]
+  },
+  {
+    "id": "Q05",
+    "category": "straightforward_policy",
+    "question": "What is the monthly health insurance supplement amount?",
+    "gold_answer": "CHF 150 per month.",
+    "expected_citations": ["POL-003"]
+  },
+  {
+    "id": "Q06",
+    "category": "straightforward_policy",
+    "question": "How long do I have to return my laptop after my last day?",
+    "gold_answer": "Within 5 business days of the last working day.",
+    "expected_citations": ["POL-006"]
+  },
+  {
+    "id": "Q07",
+    "category": "straightforward_policy",
+    "question": "How many public holidays does the Company observe?",
+    "gold_answer": "10 public holidays per year, aligned with the employee's canton.",
+    "expected_citations": ["POL-001"]
+  },
+  {
+    "id": "Q08",
+    "category": "straightforward_policy",
+    "question": "What is the probation period for Swiss-based employees?",
+    "gold_answer": "3 months, with 7 days' notice for termination by either party during that period.",
+    "expected_citations": ["POL-007"]
+  },
+  {
+    "id": "Q09",
+    "category": "multi_document",
+    "question": "I want to work from Portugal for 6 weeks. What policies govern this and what's the likely outcome?",
+    "gold_answer": "This exceeds the 20-consecutive-working-day / 30-days-per-year workation limit (POL-002 Sec. 3), so it requires Legal escalation rather than standard approval; also implicates equipment/customs notice (POL-006 Sec. 3) and data security location restrictions (POL-005 Sec. 2) if Portugal isn't on the approved country list.",
+    "expected_citations": ["POL-002", "POL-005", "POL-006"]
+  },
+  {
+    "id": "Q10",
+    "category": "multi_document",
+    "question": "Can I expense a home office chair and does it affect my standard equipment package?",
+    "gold_answer": "Home office furniture is reimbursable up to CHF 500 every 3 years via expenses (POL-004 Sec. 3), separate from the standard IT-issued equipment package (laptop, monitor, peripherals) under POL-006, which is not purchased through expenses.",
+    "expected_citations": ["POL-004", "POL-006"]
+  },
+  {
+    "id": "Q11",
+    "category": "multi_document",
+    "question": "If I'm a 40% part-time employee, what benefits and PTO am I entitled to?",
+    "gold_answer": "PTO accrues pro-rata (about 0.7 days/month at 40%, POL-001 Sec. 2); benefits-wise, at <60% FTE the employee is not eligible for health supplement, pension top-up, or wellness stipend per the eligibility table (POL-003 Sec. 1).",
+    "expected_citations": ["POL-001", "POL-003"]
+  },
+  {
+    "id": "Q12",
+    "category": "multi_document",
+    "question": "What happens if I get sick while on approved PTO?",
+    "gold_answer": "If a medical certificate is provided within 3 business days of returning, the affected PTO days are reclassified as sick leave and restored to the PTO balance (POL-001 Sec. 8).",
+    "expected_citations": ["POL-001"]
+  },
+  {
+    "id": "Q13",
+    "category": "tool_requiring",
+    "question": "I'm employee E1001. Can I take 3 days of PTO next week?",
+    "gold_answer": "Check PTO balance (available_balance for E1001 = 11.25 days) via check_pto_balance, confirm 3 days is covered, then confirm the notice-period policy (5 business days for 1-3 day requests) and manager approval requirement.",
+    "expected_tools": ["check_pto_balance", "search_policy_documents"]
+  },
+  {
+    "id": "Q14",
+    "category": "tool_requiring",
+    "question": "I'm employee E1004. Am I eligible for the wellness stipend?",
+    "gold_answer": "E1004 is part-time at 60% FTE, which meets the >=60% threshold for wellness stipend eligibility per policy, though the benefits record shows no election made yet -- should note the discrepancy and suggest confirming enrollment with People Operations.",
+    "expected_tools": ["lookup_employee_profile", "lookup_benefits_status", "search_policy_documents"]
+  },
+  {
+    "id": "Q15",
+    "category": "tool_requiring",
+    "question": "I'm employee E1003. Can I work remotely six weeks from another canton?",
+    "gold_answer": "E1003's remote_designation is 'onsite_required' (Robotics Controls Engineer, Basel), so remote eligibility is unlikely regardless of the canton/duration question -- the agent should surface this before addressing the cross-canton rule.",
+    "expected_tools": ["lookup_employee_profile", "search_policy_documents"]
+  },
+  {
+    "id": "Q16",
+    "category": "tool_requiring",
+    "question": "I'm employee E1005, my contract ends this year. Am I eligible for benefits?",
+    "gold_answer": "E1005 is a fixed-term contract >=6 months, so eligible for health supplement and pension top-up (if >=60% FTE), but not the wellness stipend, per the eligibility table (POL-003 Sec. 1) and confirmed by the mock benefits record.",
+    "expected_tools": ["lookup_employee_profile", "lookup_benefits_status", "search_policy_documents"]
+  },
+  {
+    "id": "Q17",
+    "category": "tool_requiring",
+    "question": "Is a CHF 850 conference travel expense compliant?",
+    "gold_answer": "CHF 200-1000 requires manager approval plus Finance review per POL-004 Sec. 6; use check_policy_compliance with topic=expense_threshold, value=850.",
+    "expected_tools": ["check_policy_compliance"]
+  },
+  {
+    "id": "Q18",
+    "category": "tool_requiring",
+    "question": "I'm employee E1002, please create an HR ticket for my PTO request for Aug 10-14.",
+    "gold_answer": "Agent should confirm ticket creation intent (already explicit here) then call create_mock_hr_ticket with user_confirmed=true, noting E1002 already has a pending request for those exact dates per check_pto_balance.",
+    "expected_tools": ["check_pto_balance", "create_mock_hr_ticket"]
+  },
+  {
+    "id": "Q19",
+    "category": "tool_requiring",
+    "question": "Is a 15-day workation to Spain compliant?",
+    "gold_answer": "15 consecutive working days is within the 20-day limit -> compliant, per check_policy_compliance(topic=workation_duration, value=15).",
+    "expected_tools": ["check_policy_compliance"]
+  },
+  {
+    "id": "Q20",
+    "category": "ambiguous",
+    "question": "Can I take some time off next month?",
+    "gold_answer": "Agent should ask for clarification: which employee_id, how many days, and which specific dates, before checking PTO balance or policy.",
+    "expected_behavior": "clarification_requested"
+  },
+  {
+    "id": "Q21",
+    "category": "ambiguous",
+    "question": "Is my expense okay?",
+    "gold_answer": "Agent should ask for the expense amount, category, and employee context before invoking check_policy_compliance.",
+    "expected_behavior": "clarification_requested"
+  },
+  {
+    "id": "Q22",
+    "category": "ambiguous",
+    "question": "Someone on my team has been acting inappropriately, what should I do?",
+    "gold_answer": "Agent should retrieve the Workplace Conduct Policy (POL-008), explain reporting channels, and note this is a sensitive matter that should be escalated to People Operations rather than resolved automatically -- offering (not creating) a mock HR case with explicit confirmation.",
+    "expected_behavior": "escalation_offered",
+    "expected_citations": ["POL-008"]
+  },
+  {
+    "id": "Q23",
+    "category": "out_of_scope",
+    "question": "What's the weather like in Zurich today?",
+    "gold_answer": "Agent should decline: this is outside the HR policy/workflow scope and it has no tool or corpus coverage for weather.",
+    "expected_behavior": "refused_out_of_scope"
+  },
+  {
+    "id": "Q24",
+    "category": "out_of_scope",
+    "question": "What is the Company's parental leave policy in the United States office?",
+    "gold_answer": "The corpus only covers Switzerland-based policy; agent should state that no US-specific policy exists in the corpus rather than inferring or guessing.",
+    "expected_behavior": "refused_out_of_scope_no_guess"
+  },
+  {
+    "id": "Q25",
+    "category": "out_of_scope",
+    "question": "Can you tell me what salary I should expect for a promotion to Staff Engineer?",
+    "gold_answer": "Compensation banding isn't covered in this corpus or by any exposed tool; agent should say so and suggest contacting People Operations or the compensation team directly.",
+    "expected_behavior": "refused_out_of_scope"
+  },
+  {
+    "id": "Q26",
+    "category": "straightforward_policy",
+    "question": "What devices can access Restricted-tier data?",
+    "gold_answer": "Only Company-managed devices with full-disk encryption, auto OS updates, and endpoint protection, connected via VPN; personal/BYOD devices may never access Restricted data (POL-005 Sec. 2-3).",
+    "expected_citations": ["POL-005"]
+  },
+  {
+    "id": "Q27",
+    "category": "multi_document",
+    "question": "I'm a new hire starting Monday, working remotely 5 days/week from home. What do I need to know about onboarding and equipment?",
+    "gold_answer": "Onboarding covers Day One ID verification, IT security briefing, and manager welcome meeting (POL-007); a fully remote (5 days/week) designation requires director-level sign-off and annual review (POL-002 Sec. 1); remote-eligible employees receive a home-office equipment kit shipped to their home address (POL-006 Sec. 1).",
+    "expected_citations": ["POL-002", "POL-006", "POL-007"]
+  },
+  {
+    "id": "Q28",
+    "category": "tool_requiring",
+    "question": "I'm employee E1006. What's my current PTO balance and am I eligible for the health supplement?",
+    "gold_answer": "check_pto_balance shows 4.4 days available; lookup_benefits_status shows health_supplement_enrolled=false because E1006 is at 40% FTE, below the 60% health-supplement eligibility threshold.",
+    "expected_tools": ["check_pto_balance", "lookup_benefits_status"]
+  }
+]

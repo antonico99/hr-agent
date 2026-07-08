@@ -1,0 +1,61 @@
+{
+  "benefits_status": [
+    {
+      "employee_id": "E1001",
+      "health_supplement_enrolled": true,
+      "health_supplement_monthly_chf": 150,
+      "pension_topup_enrolled": true,
+      "wellness_stipend_annual_chf": 600,
+      "wellness_stipend_used_chf": 220,
+      "parental_leave_used": false
+    },
+    {
+      "employee_id": "E1002",
+      "health_supplement_enrolled": true,
+      "health_supplement_monthly_chf": 150,
+      "pension_topup_enrolled": true,
+      "wellness_stipend_annual_chf": 600,
+      "wellness_stipend_used_chf": 0,
+      "parental_leave_used": false
+    },
+    {
+      "employee_id": "E1003",
+      "health_supplement_enrolled": true,
+      "health_supplement_monthly_chf": 150,
+      "pension_topup_enrolled": true,
+      "wellness_stipend_annual_chf": 600,
+      "wellness_stipend_used_chf": 600,
+      "parental_leave_used": false
+    },
+    {
+      "employee_id": "E1004",
+      "health_supplement_enrolled": true,
+      "health_supplement_monthly_chf": 150,
+      "pension_topup_enrolled": false,
+      "wellness_stipend_annual_chf": 0,
+      "wellness_stipend_used_chf": 0,
+      "note": "40-59% FTE tier not applicable; employee is at 60% FTE so is eligible for pro-rated wellness stipend per policy table, but enrollment record shows not yet elected.",
+      "parental_leave_used": false
+    },
+    {
+      "employee_id": "E1005",
+      "health_supplement_enrolled": true,
+      "health_supplement_monthly_chf": 150,
+      "pension_topup_enrolled": true,
+      "wellness_stipend_annual_chf": 0,
+      "wellness_stipend_used_chf": 0,
+      "note": "Fixed-term contract >= 6 months: eligible for health and pension, not eligible for wellness stipend per policy table.",
+      "parental_leave_used": false
+    },
+    {
+      "employee_id": "E1006",
+      "health_supplement_enrolled": false,
+      "health_supplement_monthly_chf": 0,
+      "pension_topup_enrolled": false,
+      "wellness_stipend_annual_chf": 0,
+      "wellness_stipend_used_chf": 0,
+      "note": "40% FTE part-time: not eligible for health supplement, pension top-up, or wellness stipend per policy table.",
+      "parental_leave_used": false
+    }
+  ]
+}

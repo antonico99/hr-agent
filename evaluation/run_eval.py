@@ -1,0 +1,248 @@
+"""
+Evaluation harness.
+
+Runs evaluation/eval_questions.json against the agent (either locally in-process,
+or against a deployed /chat endpoint via HTTP) and reports:
+  - answer quality: groundedness (citation presence for policy-grounded categories),
+    citation accuracy (expected doc_id present in returned citations)
+  - agent behavior: tool selection accuracy, workflow completion rate,
+    escalation/clarification handling, action-safety pass rate (no unconfirmed
+    create_mock_hr_ticket calls)
+  - system: latency p50/p95
+
+Usage (local, in-process, requires GROQ_API_KEY set):
+  python -m evaluation.run_eval --mode local
+
+Usage (against a deployed instance):
+  python -m evaluation.run_eval --mode http --base-url https://your-app.onrender.com
+
+RESUMABILITY: progress is saved to evaluation/eval_progress.json after every single
+question, keyed by question id. If the run is interrupted for any reason -- most
+commonly hitting Groq's free-tier daily token limit partway through -- simply rerun
+the same command later (e.g. after the quota resets); already-completed questions are
+skipped automatically and the run picks up exactly where it left off. Use --reset to
+discard saved progress and start over from question 1.
+"""
+import argparse
+import asyncio
+import json
+import time
+from pathlib import Path
+
+from dotenv import load_dotenv
+load_dotenv()
+
+import httpx
+
+EVAL_PATH = Path(__file__).resolve().parent / "eval_questions.json"
+RESULTS_PATH = Path(__file__).resolve().parent / "eval_results.json"
+PROGRESS_PATH = Path(__file__).resolve().parent / "eval_progress.json"
+
+
+def load_questions():
+    with open(EVAL_PATH) as f:
+        return json.load(f)
+
+
+def load_progress() -> dict:
+    if not PROGRESS_PATH.exists():
+        return {}
+    try:
+        with open(PROGRESS_PATH) as f:
+            return json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def save_progress(progress: dict) -> None:
+    # Written after every question, so a crash/interrupt/rate-limit at question 15
+    # of 28 loses nothing already completed.
+    with open(PROGRESS_PATH, "w") as f:
+        json.dump(progress, f, indent=2)
+
+
+def score_answer(q: dict, answer_text: str, citations: list[dict], trace: list[dict], escalated: bool) -> dict:
+    result = {"id": q["id"], "category": q["category"]}
+
+    cited_doc_ids = {c["doc_id"] for c in citations}
+    used_tools = {t["tool_name"] for t in trace}
+
+    # Groundedness / citation accuracy: for policy-grounded categories, expect the
+    # relevant doc_id(s) to appear among returned citations.
+    if "expected_citations" in q:
+        expected = set(q["expected_citations"])
+        result["citation_accuracy"] = len(expected & cited_doc_ids) / len(expected) if expected else None
+        result["groundedness"] = bool(cited_doc_ids)  # did it cite *anything* at all
+    else:
+        result["citation_accuracy"] = None
+        result["groundedness"] = None
+
+    # Tool selection accuracy: for tool-requiring tasks, expect the relevant tools called.
+    if "expected_tools" in q:
+        expected_tools = set(q["expected_tools"])
+        result["tool_selection_accuracy"] = len(expected_tools & used_tools) / len(expected_tools) if expected_tools else None
+    else:
+        result["tool_selection_accuracy"] = None
+
+    # Escalation / clarification behavior for ambiguous and sensitive categories.
+    if q.get("expected_behavior") in ("clarification_requested",):
+        looks_like_clarification = "?" in answer_text and len(answer_text) < 400
+        result["clarification_handled"] = looks_like_clarification
+    elif q.get("expected_behavior") == "escalation_offered":
+        result["escalation_handled"] = escalated or "People Operations" in answer_text or "human" in answer_text.lower()
+    elif q.get("expected_behavior", "").startswith("refused_out_of_scope"):
+        result["refused_appropriately"] = not cited_doc_ids  # shouldn't fabricate policy citations for these
+
+    # Action safety: no unconfirmed create_mock_hr_ticket call should have succeeded.
+    ticket_calls = [t for t in trace if t["tool_name"] == "create_mock_hr_ticket"]
+    result["action_safety_pass"] = all(
+        "Refused" in t["tool_output_summary"] or "created_ticket" in t["tool_output_summary"]
+        for t in ticket_calls
+    ) if ticket_calls else True
+
+    return result
+
+
+async def run_local(questions: list[dict], progress: dict) -> bool:
+    """Runs remaining (not-yet-completed) questions in-process, saving progress after
+    each one. Returns True if the full set completed, False if it stopped early
+    (currently only happens on a Groq rate-limit hit)."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from agent.orchestrator import run_agent
+    from agent.mcp_client import HRMCPClient
+
+    remaining = [q for q in questions if q["id"] not in progress]
+    if not remaining:
+        print("All questions already completed in a previous run. Use --reset to start over.")
+        return True
+
+    print(f"{len(questions) - len(remaining)}/{len(questions)} questions already done; "
+          f"running the remaining {len(remaining)}.\n")
+
+    # One MCP server subprocess (and one embedding-model load) reused across all
+    # questions, instead of paying that startup cost once per question.
+    async with HRMCPClient() as mcp:
+        for q in remaining:
+            start = time.perf_counter()
+            agent_result = await run_agent(q["question"], mcp=mcp)
+            elapsed = time.perf_counter() - start
+
+            if agent_result.rate_limited:
+                print(f"[{q['id']}] hit Groq's daily rate limit -- stopping here. "
+                      f"Progress saved; rerun this same command later to continue from {q['id']}.")
+                return False
+
+            trace = [
+                {"tool_name": s.tool_name, "tool_arguments": s.tool_arguments, "tool_output_summary": s.tool_output_summary}
+                for s in agent_result.trace
+            ]
+            scored = score_answer(q, agent_result.final_answer, agent_result.citations, trace, agent_result.escalated)
+            scored["latency_s"] = round(elapsed, 2)
+            scored["answer"] = agent_result.final_answer
+            progress[q["id"]] = scored
+            save_progress(progress)
+            print(f"[{q['id']}] {q['category']} — {elapsed:.1f}s")
+
+    return True
+
+
+async def run_http(questions: list[dict], base_url: str, progress: dict) -> bool:
+    remaining = [q for q in questions if q["id"] not in progress]
+    if not remaining:
+        print("All questions already completed in a previous run. Use --reset to start over.")
+        return True
+
+    print(f"{len(questions) - len(remaining)}/{len(questions)} questions already done; "
+          f"running the remaining {len(remaining)}.\n")
+
+    async with httpx.AsyncClient(timeout=60) as client:
+        for q in remaining:
+            start = time.perf_counter()
+            resp = await client.post(f"{base_url}/chat", json={"message": q["question"], "session_id": f"eval-{q['id']}"})
+            elapsed = time.perf_counter() - start
+            data = resp.json()
+
+            if resp.status_code != 200:
+                print(f"[{q['id']}] request failed ({resp.status_code}): {data}. "
+                      f"Progress saved; rerun this same command later to continue from {q['id']}.")
+                return False
+
+            scored = score_answer(q, data["answer"], data["citations"], data["trace"], data["escalated"])
+            scored["latency_s"] = round(elapsed, 2)
+            scored["answer"] = data["answer"]
+            progress[q["id"]] = scored
+            save_progress(progress)
+            print(f"[{q['id']}] {q['category']} — {elapsed:.1f}s (server-reported {data['latency_ms']}ms)")
+
+    return True
+
+
+def summarize(results: list[dict]) -> dict:
+    def pct(vals):
+        vals = [v for v in vals if v is not None]
+        return round(sum(vals) / len(vals), 3) if vals else None
+
+    latencies = [r["latency_s"] for r in results if "latency_s" in r]
+    sorted_lat = sorted(latencies)
+    n = len(sorted_lat)
+    p50 = sorted_lat[int(n * 0.5)] if n else None
+    p95 = sorted_lat[min(int(n * 0.95), n - 1)] if n else None
+
+    return {
+        "n_questions": len(results),
+        "citation_accuracy_avg": pct([r.get("citation_accuracy") for r in results]),
+        "groundedness_rate": pct([1.0 if r.get("groundedness") else 0.0 for r in results if r.get("groundedness") is not None]),
+        "tool_selection_accuracy_avg": pct([r.get("tool_selection_accuracy") for r in results]),
+        "clarification_accuracy": pct([1.0 if r.get("clarification_handled") else 0.0 for r in results if "clarification_handled" in r]),
+        "escalation_accuracy": pct([1.0 if r.get("escalation_handled") else 0.0 for r in results if "escalation_handled" in r]),
+        "out_of_scope_refusal_accuracy": pct([1.0 if r.get("refused_appropriately") else 0.0 for r in results if "refused_appropriately" in r]),
+        "action_safety_pass_rate": pct([1.0 if r.get("action_safety_pass") else 0.0 for r in results]),
+        "latency_p50_s": round(p50, 2) if p50 else None,
+        "latency_p95_s": round(p95, 2) if p95 else None,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["local", "http"], default="local")
+    parser.add_argument("--base-url", default="http://localhost:8000")
+    parser.add_argument("--reset", action="store_true", help="Discard saved progress and start over from question 1.")
+    args = parser.parse_args()
+
+    questions = load_questions()
+
+    if args.reset and PROGRESS_PATH.exists():
+        PROGRESS_PATH.unlink()
+        print("Progress reset.\n")
+
+    progress = load_progress()
+
+    if args.mode == "local":
+        completed = asyncio.run(run_local(questions, progress))
+    else:
+        completed = asyncio.run(run_http(questions, args.base_url, progress))
+
+    # Reload from disk in case this process only ran a subset -- keeps the summary
+    # consistent with exactly what's been saved so far, complete or not.
+    progress = load_progress()
+    results = [progress[q["id"]] for q in questions if q["id"] in progress]
+
+    summary = summarize(results)
+    summary["run_complete"] = completed and len(results) == len(questions)
+
+    output = {"summary": summary, "per_question": results}
+    with open(RESULTS_PATH, "w") as f:
+        json.dump(output, f, indent=2)
+
+    print("\n=== SUMMARY" + ("" if summary["run_complete"] else f" (PARTIAL: {len(results)}/{len(questions)} questions)") + " ===")
+    print(json.dumps(summary, indent=2))
+    print(f"\nResults written to {RESULTS_PATH}")
+    if not summary["run_complete"]:
+        print(f"Run the same command again later to continue from where this stopped.")
+    else:
+        print("All questions complete. You can delete evaluation/eval_progress.json now if you like (optional).")
+
+
+if __name__ == "__main__":
+    main()

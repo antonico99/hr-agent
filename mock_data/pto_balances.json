@@ -1,0 +1,60 @@
+{
+  "pto_balances": [
+    {
+      "employee_id": "E1001",
+      "year": 2026,
+      "accrued_days_ytd": 12.25,
+      "used_days_ytd": 4.0,
+      "carried_over_days": 3.0,
+      "available_balance": 11.25,
+      "pending_requests": []
+    },
+    {
+      "employee_id": "E1002",
+      "year": 2026,
+      "accrued_days_ytd": 12.25,
+      "used_days_ytd": 9.0,
+      "carried_over_days": 5.0,
+      "available_balance": 8.25,
+      "pending_requests": [
+        {"start_date": "2026-08-10", "end_date": "2026-08-14", "days": 5, "status": "pending_manager_approval"}
+      ]
+    },
+    {
+      "employee_id": "E1003",
+      "year": 2026,
+      "accrued_days_ytd": 12.25,
+      "used_days_ytd": 1.5,
+      "carried_over_days": 0.0,
+      "available_balance": 10.75,
+      "pending_requests": []
+    },
+    {
+      "employee_id": "E1004",
+      "year": 2026,
+      "accrued_days_ytd": 7.35,
+      "used_days_ytd": 2.0,
+      "carried_over_days": 1.5,
+      "available_balance": 6.85,
+      "pending_requests": []
+    },
+    {
+      "employee_id": "E1005",
+      "year": 2026,
+      "accrued_days_ytd": 12.25,
+      "used_days_ytd": 0.5,
+      "carried_over_days": 0.0,
+      "available_balance": 11.75,
+      "pending_requests": []
+    },
+    {
+      "employee_id": "E1006",
+      "year": 2026,
+      "accrued_days_ytd": 4.9,
+      "used_days_ytd": 1.0,
+      "carried_over_days": 0.5,
+      "available_balance": 4.4,
+      "pending_requests": []
+    }
+  ]
+}

@@ -1,0 +1,268 @@
+"""
+HR Agent MCP Server.
+
+Exposes 7 tools to any MCP-compatible client (our agent orchestrator uses this
+over stdio; it could equally be run as a localhost HTTP/Streamable-HTTP service --
+see README for the HTTP variant instructions).
+
+Tools:
+  1. search_policy_documents  - RAG semantic search over the policy corpus
+  2. get_policy_section       - fetch a specific policy section verbatim (for citation)
+  3. lookup_employee_profile  - mock structured data: employee record
+  4. check_pto_balance        - mock structured data: PTO balance
+  5. lookup_benefits_status   - mock structured data: benefits enrollment
+  6. create_mock_hr_ticket    - mock action (write), requires explicit confirmation upstream
+  7. check_policy_compliance  - composite tool: RAG + rule check for common compliance questions
+
+Run standalone for manual testing:  python -m mcp.server
+"""
+import json
+import sys
+from pathlib import Path
+from datetime import datetime, timezone
+
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import Tool, TextContent
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from rag.retrieve import (
+    search_policy_documents as rag_search,
+    get_policy_section as rag_get_section,
+    RagUnavailableError,
+)
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "mock_data"
+
+app = Server("hr-agent-mcp")
+
+
+def _load(name: str) -> dict:
+    with open(DATA_DIR / name) as f:
+        return json.load(f)
+
+
+def _find_employee(employee_id: str) -> dict | None:
+    data = _load("employees.json")
+    return next((e for e in data["employees"] if e["employee_id"] == employee_id), None)
+
+
+def _find_pto(employee_id: str) -> dict | None:
+    data = _load("pto_balances.json")
+    return next((p for p in data["pto_balances"] if p["employee_id"] == employee_id), None)
+
+
+def _find_benefits(employee_id: str) -> dict | None:
+    data = _load("benefits_status.json")
+    return next((b for b in data["benefits_status"] if b["employee_id"] == employee_id), None)
+
+
+TOOLS = [
+    Tool(
+        name="search_policy_documents",
+        description="Semantic search over the HR policy corpus. Returns top-k relevant chunks with doc_id, "
+                     "title, section heading, and snippet for citation. Use this whenever a question requires "
+                     "grounding in company policy.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Natural-language search query"},
+                "top_k": {"type": "integer", "description": "Number of chunks to retrieve", "default": 5},
+            },
+            "required": ["query"],
+        },
+    ),
+    Tool(
+        name="get_policy_section",
+        description="Retrieve the full verbatim text of one specific policy section, given a doc_id (e.g. "
+                     "'POL-001') and section_heading exactly as returned by search_policy_documents. Use this to "
+                     "confirm exact wording before citing a specific clause.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "doc_id": {"type": "string"},
+                "section_heading": {"type": "string"},
+            },
+            "required": ["doc_id", "section_heading"],
+        },
+    ),
+    Tool(
+        name="lookup_employee_profile",
+        description="Look up a mock employee record (role, department, employment type, FTE%, office location, "
+                     "country of employment, remote-work designation, manager) by employee_id.",
+        inputSchema={
+            "type": "object",
+            "properties": {"employee_id": {"type": "string"}},
+            "required": ["employee_id"],
+        },
+    ),
+    Tool(
+        name="check_pto_balance",
+        description="Look up a mock employee's current PTO balance, YTD accrual/usage, carryover, and any "
+                     "pending PTO requests, by employee_id.",
+        inputSchema={
+            "type": "object",
+            "properties": {"employee_id": {"type": "string"}},
+            "required": ["employee_id"],
+        },
+    ),
+    Tool(
+        name="lookup_benefits_status",
+        description="Look up a mock employee's benefits enrollment status: health supplement, pension top-up, "
+                     "wellness stipend usage, parental leave usage, by employee_id.",
+        inputSchema={
+            "type": "object",
+            "properties": {"employee_id": {"type": "string"}},
+            "required": ["employee_id"],
+        },
+    ),
+    Tool(
+        name="create_mock_hr_ticket",
+        description="Create a MOCK HR case ticket (not a real system write). Requires that the user has "
+                     "explicitly confirmed they want a ticket created; the agent must not call this "
+                     "speculatively. Returns a mock ticket_id.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "employee_id": {"type": "string"},
+                "ticket_type": {"type": "string", "description": "e.g. pto_request, equipment_replacement, benefits_question, conduct_concern"},
+                "summary": {"type": "string"},
+                "user_confirmed": {"type": "boolean", "description": "Must be true; agent must have obtained explicit user confirmation before calling."},
+            },
+            "required": ["employee_id", "ticket_type", "summary", "user_confirmed"],
+        },
+    ),
+    Tool(
+        name="check_policy_compliance",
+        description="Composite check combining policy retrieval with simple rule evaluation for common "
+                     "compliance questions (e.g. workation duration limits, expense thresholds). Returns the "
+                     "relevant policy citations plus a structured compliance verdict where the rule is "
+                     "deterministic; for judgment calls it returns 'requires_escalation'.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "e.g. 'workation_duration', 'expense_threshold'"},
+                "value": {"type": "string", "description": "The value to check, e.g. number of days or CHF amount"},
+            },
+            "required": ["topic", "value"],
+        },
+    ),
+]
+
+
+@app.list_tools()
+async def list_tools() -> list[Tool]:
+    return TOOLS
+
+
+@app.call_tool()
+async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    result = _dispatch(name, arguments)
+    return [TextContent(type="text", text=json.dumps(result, indent=2))]
+
+
+def _dispatch(name: str, args: dict) -> dict:
+    if name == "search_policy_documents":
+        try:
+            hits = rag_search(args["query"], top_k=args.get("top_k", 5))
+        except RagUnavailableError as e:
+            return {"error": f"Policy search is temporarily unavailable: {e}"}
+        return {"results": hits}
+
+    if name == "get_policy_section":
+        try:
+            section = rag_get_section(args["doc_id"], args["section_heading"])
+        except RagUnavailableError as e:
+            return {"error": f"Policy lookup is temporarily unavailable: {e}"}
+        if not section:
+            return {"error": f"No section '{args['section_heading']}' found in {args['doc_id']}"}
+        return section
+
+    if name == "lookup_employee_profile":
+        emp = _find_employee(args["employee_id"])
+        if not emp:
+            return {"error": f"No employee found with id {args['employee_id']}"}
+        return emp
+
+    if name == "check_pto_balance":
+        pto = _find_pto(args["employee_id"])
+        if not pto:
+            return {"error": f"No PTO record found for employee {args['employee_id']}"}
+        return pto
+
+    if name == "lookup_benefits_status":
+        ben = _find_benefits(args["employee_id"])
+        if not ben:
+            return {"error": f"No benefits record found for employee {args['employee_id']}"}
+        return ben
+
+    if name == "create_mock_hr_ticket":
+        if not args.get("user_confirmed"):
+            return {"error": "Refused: user_confirmed must be true. This is a mock write action and requires "
+                              "explicit user confirmation before creation."}
+        tickets = _load("hr_tickets.json")
+        new_id = f"HR-2026-{1000 + len(tickets['tickets']) + 1}"
+        ticket = {
+            "ticket_id": new_id,
+            "employee_id": args["employee_id"],
+            "type": args["ticket_type"],
+            "summary": args["summary"],
+            "status": "open",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "mock": True,
+        }
+        # NOTE: appended in-memory only for this process; not persisted to disk in this
+        # demo implementation, to keep the mock data deterministic across runs.
+        return {"created_ticket": ticket, "note": "This is a MOCK ticket; no real HR system was modified."}
+
+    if name == "check_policy_compliance":
+        topic = args["topic"]
+        value = args["value"]
+        try:
+            citations = rag_search(f"{topic} policy limits", top_k=3)
+        except RagUnavailableError as e:
+            citations = []
+        verdict = "requires_escalation"
+        detail = "No deterministic rule matched; defer to retrieved policy text and human judgment."
+
+        if topic == "workation_duration":
+            try:
+                days = int(value)
+                if days <= 20:
+                    verdict = "compliant"
+                    detail = f"{days} consecutive working days is within the 20-day workation limit (POL-002 Sec. 3)."
+                else:
+                    verdict = "non_compliant"
+                    detail = (f"{days} consecutive working days exceeds the 20-day workation limit and requires "
+                              f"Legal escalation per POL-002 Sec. 3.")
+            except ValueError:
+                pass
+
+        elif topic == "expense_threshold":
+            try:
+                chf = float(value)
+                if chf < 200:
+                    verdict = "auto_approved"
+                    detail = "Under CHF 200: auto-approved upon manager sign-off (POL-004 Sec. 6)."
+                elif chf <= 1000:
+                    verdict = "manager_and_finance_review"
+                    detail = "CHF 200-1000: requires manager approval plus Finance review (POL-004 Sec. 6)."
+                else:
+                    verdict = "director_approval_required"
+                    detail = "Over CHF 1000: requires director approval plus Finance review (POL-004 Sec. 6)."
+            except ValueError:
+                pass
+
+        return {"topic": topic, "value": value, "verdict": verdict, "detail": detail, "citations": citations}
+
+    return {"error": f"Unknown tool: {name}"}
+
+
+async def main():
+    async with stdio_server() as (read_stream, write_stream):
+        await app.run(read_stream, write_stream, app.create_initialization_options())
+
+
+if __name__ == "__main__":
+    import asyncio
+    asyncio.run(main())

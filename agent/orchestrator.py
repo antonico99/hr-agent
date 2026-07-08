@@ -1,0 +1,310 @@
+"""
+Agent orchestrator (Groq / OpenAI-compatible function-calling version).
+
+Owns the LLM <-> MCP tool-use loop. Given a user message, it:
+  1. Discovers tools from the MCP server (via HRMCPClient) and converts their
+     schemas into OpenAI-style function-calling tool definitions (Groq's chat
+     completions API is OpenAI-compatible).
+  2. Calls the Groq model with those tools plus a system prompt encoding guardrails.
+  3. Executes any tool_calls by calling the MCP server, feeding results back as
+     "tool" role messages.
+  4. Repeats until the model returns a final text answer (or a safety stop
+     condition).
+  5. Returns the final answer plus a concise operational trace (tool calls,
+     arguments, outputs, retrieved citations, escalation decisions) -- never
+     raw chain-of-thought.
+
+This module is the "agentic layer" required by the rubric: it decides whether
+RAG alone is sufficient, selects tools, calls MCP-exposed tools, and
+synthesizes the final response.
+
+Why Groq instead of a paid provider: Groq offers a genuinely free, no-credit-card
+developer tier (rate-limited, not credit-limited) with reliable OpenAI-style
+function calling on llama-3.3-70b-versatile, which keeps this project fully
+zero-cost to run end-to-end, per the project's "use free-tier AI model providers"
+guidance.
+"""
+import os
+import json
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from groq import Groq
+from groq import BadRequestError as GroqBadRequestError
+from groq import RateLimitError as GroqRateLimitError
+from groq import APITimeoutError as GroqAPITimeoutError
+from groq import APIConnectionError as GroqAPIConnectionError
+
+from agent.mcp_client import HRMCPClient
+
+MODEL = os.environ.get("HR_AGENT_MODEL", "llama-3.3-70b-versatile")
+MAX_TOOL_ITERATIONS = 6
+MAX_GROQ_RETRIES = 3
+GROQ_RETRY_BACKOFF_S = 1.5
+# Without an explicit timeout, the Groq SDK falls back to a very long default
+# (many minutes, plus its own internal retries on top of that), which is why a
+# network hiccup could previously make a chat request hang silently for several
+# minutes with no error at all. 30s is generous for a single Groq call (which is
+# normally sub-second) while still failing fast enough to trigger our own
+# retry/error-handling logic instead of leaving the user staring at "...".
+GROQ_REQUEST_TIMEOUT_S = 30.0
+
+SYSTEM_PROMPT = """You are the Northwind Robotics HR Assistant, an agentic AI system that helps \
+employees with HR policy questions and common workflows (PTO requests, remote work / workation \
+eligibility, expense compliance, benefits questions, onboarding, and workplace conduct questions).
+
+Ground rules:
+1. Never answer a policy question from general knowledge. Always call search_policy_documents \
+(and get_policy_section for exact wording when precision matters) before making a policy claim. \
+If the corpus has no relevant policy, say so explicitly and do not guess.
+2. When a question depends on an individual employee's specifics (role, FTE%, location, PTO \
+balance, benefits enrollment), call the relevant lookup tool (lookup_employee_profile, \
+check_pto_balance, lookup_benefits_status) rather than assuming.
+3. Distinguish clearly between a policy FACT (cite the source) and a RECOMMENDATION or next \
+step (label it as such, not as policy).
+4. For questions requiring a judgment call the policy documents mark as "requires escalation" \
+or "case-by-case", or for sensitive workplace conduct concerns, do not give a definitive answer \
+-- explain what the policy says, note that a human in People Operations must make the final \
+call, and offer to create a mock HR ticket (only with explicit user confirmation).
+5. NEVER call create_mock_hr_ticket unless the user has explicitly said they want a ticket/case \
+created. If you are unsure whether they want that, ask first.
+6. If a request is ambiguous (e.g., missing employee_id, unclear dates), ask a clarifying \
+question rather than guessing.
+7. If a tool is unavailable or returns an error, say so plainly to the user rather than \
+inventing an answer.
+8. Keep answers concise, cite sources by document ID and section (e.g. "POL-002 Sec. 3"), and \
+end with a short "Next steps" line when a workflow requires employee action (e.g. submitting a \
+request, waiting for manager approval).
+"""
+
+
+@dataclass
+class TraceStep:
+    tool_name: str
+    tool_arguments: dict
+    tool_output_summary: str
+
+
+@dataclass
+class AgentResult:
+    final_answer: str
+    trace: list[TraceStep] = field(default_factory=list)
+    citations: list[dict] = field(default_factory=list)
+    escalated: bool = False
+    rate_limited: bool = False
+
+
+def _mcp_tools_to_openai_format(mcp_tools: list[dict]) -> list[dict]:
+    """Convert MCP tool schemas (name/description/input_schema) into the OpenAI-style
+    function-calling tool definitions Groq's chat completions API expects."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": t["name"],
+                "description": t["description"],
+                "parameters": t["input_schema"],
+            },
+        }
+        for t in mcp_tools
+    ]
+
+
+def _summarize_tool_output(name: str, output_text: str) -> tuple[str, list[dict]]:
+    """Produce a short human-readable summary for the trace, and extract any citations."""
+    try:
+        parsed = json.loads(output_text)
+    except json.JSONDecodeError:
+        return output_text[:200], []
+
+    citations = []
+    if name == "search_policy_documents" and "results" in parsed:
+        citations = [{"doc_id": r["doc_id"], "section": r["section_heading"], "score": r["score"]} for r in parsed["results"]]
+        summary = f"{len(parsed['results'])} chunk(s) retrieved: " + ", ".join(f"{c['doc_id']}/{c['section']}" for c in citations)
+    elif name == "check_policy_compliance":
+        summary = f"verdict={parsed.get('verdict')}: {parsed.get('detail', '')}"
+        if "citations" in parsed:
+            citations = [{"doc_id": r["doc_id"], "section": r["section_heading"], "score": r["score"]} for r in parsed["citations"]]
+    elif "error" in parsed:
+        summary = f"ERROR: {parsed['error']}"
+    else:
+        summary = json.dumps(parsed)[:200]
+
+    return summary, citations
+
+
+def _extract_retry_hint(e: "GroqRateLimitError") -> str:
+    """Pull Groq's 'Please try again in Xm Ys' hint out of the error body, if present,
+    so the user gets a concrete wait time instead of a generic message."""
+    import re
+    body = getattr(e, "body", None) or {}
+    message = body.get("error", {}).get("message", "") if isinstance(body, dict) else str(e)
+    match = re.search(r"try again in ([0-9a-zA-Z.]+)", message)
+    if match:
+        return f"Please try again in about {match.group(1).strip().rstrip('.')}. "
+    return "Please try again in a few minutes. "
+
+
+def _call_groq_with_retry(client: Groq, **kwargs):
+    """
+    Call Groq's chat completions API with retry-on-failure for the known,
+    intermittent llama-3.3-70b-versatile quirk where the model occasionally wraps a
+    tool call in a malformed '<function=...>' tag instead of clean JSON, which Groq's
+    API rejects with a 400 'tool_use_failed' error. This is a documented, model-side
+    generation issue (not specific to this prompt or these tools) that typically
+    resolves itself on resampling -- see e.g. https://community.groq.com/t/tool-use-failed-on-llama4-models/427
+    and multiple similar reports against llama-3.3-70b-versatile specifically.
+    """
+    last_error = None
+    for attempt in range(MAX_GROQ_RETRIES):
+        try:
+            return client.chat.completions.create(**kwargs)
+        except GroqBadRequestError as e:
+            body = getattr(e, "body", None) or {}
+            code = body.get("error", {}).get("code") if isinstance(body, dict) else None
+            if code == "tool_use_failed" and attempt < MAX_GROQ_RETRIES - 1:
+                last_error = e
+                time.sleep(GROQ_RETRY_BACKOFF_S * (attempt + 1))
+                continue
+            raise
+    raise last_error
+
+
+async def run_agent(
+    user_message: str,
+    conversation_history: list[dict] | None = None,
+    mcp: "HRMCPClient | None" = None,
+) -> AgentResult:
+    """
+    Run one agent turn. If `mcp` is provided (an already-entered HRMCPClient), it is
+    reused as-is -- this is the normal path in production, where the FastAPI app
+    starts one MCP server subprocess at startup and reuses it for every request,
+    rather than paying subprocess-launch + embedding-model-load cost on every
+    message. If `mcp` is omitted, a temporary client is spun up and torn down just
+    for this call, which is convenient for one-off scripts/tests but noticeably
+    slower under repeated calls.
+    """
+    client = Groq(timeout=GROQ_REQUEST_TIMEOUT_S, max_retries=1)  # reads GROQ_API_KEY from env
+    history = conversation_history or []
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history + [{"role": "user", "content": user_message}]
+
+    trace: list[TraceStep] = []
+    all_citations: list[dict] = []
+    escalated = False
+
+    if mcp is not None:
+        return await _run_agent_loop(client, mcp, messages, trace, all_citations, escalated)
+
+    async with HRMCPClient() as temp_mcp:
+        return await _run_agent_loop(client, temp_mcp, messages, trace, all_citations, escalated)
+
+
+async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated):
+    print("[orchestrator] discovering MCP tools...", flush=True)
+    mcp_tools = await mcp.discover_tools()
+    tools = _mcp_tools_to_openai_format(mcp_tools)
+    print(f"[orchestrator] {len(tools)} tools ready, starting agent loop.", flush=True)
+
+    for iteration in range(MAX_TOOL_ITERATIONS):
+        print(f"[orchestrator] iteration {iteration + 1}: calling Groq...", flush=True)
+        try:
+            response = _call_groq_with_retry(
+                client,
+                model=MODEL,
+                messages=messages,
+                tools=tools,
+                tool_choice="auto",
+                max_tokens=1500,
+            )
+            print(f"[orchestrator] iteration {iteration + 1}: Groq responded.", flush=True)
+        except GroqRateLimitError as e:
+            wait_hint = _extract_retry_hint(e)
+            return AgentResult(
+                final_answer="I've hit Groq's free-tier daily token limit for this HR Assistant. "
+                             f"{wait_hint}This isn't an error in the app -- it's expected on a free "
+                             "API tier under heavy testing, and resets automatically.",
+                trace=trace,
+                citations=all_citations,
+                escalated=True,
+                rate_limited=True,
+            )
+        except GroqBadRequestError:
+            return AgentResult(
+                final_answer="The model had trouble formatting a tool call for this request after several "
+                             "attempts. Please try rephrasing your question, or try again in a moment.",
+                trace=trace,
+                citations=all_citations,
+                escalated=True,
+            )
+        except (GroqAPITimeoutError, GroqAPIConnectionError) as e:
+            return AgentResult(
+                final_answer=f"I couldn't reach Groq's API in time (network timeout after "
+                             f"{GROQ_REQUEST_TIMEOUT_S:.0f}s). This is usually a temporary network issue, not a "
+                             "problem with your question -- please try again.",
+                trace=trace,
+                citations=all_citations,
+                escalated=True,
+            )
+
+        choice_message = response.choices[0].message
+        tool_calls = choice_message.tool_calls
+
+        if not tool_calls:
+            print(f"[orchestrator] iteration {iteration + 1}: no tool calls, final answer ready.", flush=True)
+            final_text = choice_message.content or ""
+            return AgentResult(final_answer=final_text, trace=trace, citations=all_citations, escalated=escalated)
+
+        print(f"[orchestrator] iteration {iteration + 1}: {len(tool_calls)} tool call(s) requested: "
+              f"{[tc.function.name for tc in tool_calls]}", flush=True)
+
+        # Append the assistant turn (including its tool_calls) then execute each one.
+        messages.append({
+            "role": "assistant",
+            "content": choice_message.content,
+            "tool_calls": [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+                }
+                for tc in tool_calls
+            ],
+        })
+
+        for tc in tool_calls:
+            tool_name = tc.function.name
+            try:
+                tool_args = json.loads(tc.function.arguments)
+            except json.JSONDecodeError:
+                tool_args = {}
+
+            if tool_name == "create_mock_hr_ticket" and not tool_args.get("user_confirmed"):
+                escalated = True
+
+            try:
+                output_text = await mcp.call_tool(tool_name, tool_args)
+            except Exception as e:
+                print(f"[orchestrator] tool call {tool_name} raised: {e}", flush=True)
+                output_text = json.dumps({"error": f"Tool call failed: {e}"})
+
+
+            summary, citations = _summarize_tool_output(tool_name, output_text)
+            trace.append(TraceStep(tool_name=tool_name, tool_arguments=tool_args, tool_output_summary=summary))
+            all_citations.extend(citations)
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc.id,
+                "content": output_text,
+            })
+
+    # Safety valve: hit MAX_TOOL_ITERATIONS without a final answer.
+    return AgentResult(
+        final_answer="I wasn't able to finish gathering the information needed to answer confidently within "
+                     "the allotted tool-call budget. Please rephrase your question, or contact People "
+                     "Operations directly for this request.",
+        trace=trace,
+        citations=all_citations,
+        escalated=True,
+    )

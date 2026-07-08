@@ -1,0 +1,92 @@
+{
+  "employees": [
+    {
+      "employee_id": "E1001",
+      "name": "Lena Fischer",
+      "email": "lena.fischer@northwindrobotics.example",
+      "role": "Senior Software Engineer",
+      "department": "Platform Engineering",
+      "manager_id": "E1050",
+      "employment_type": "full_time_permanent",
+      "fte_percent": 100,
+      "office_location": "Zurich, CH",
+      "country_of_employment": "Switzerland",
+      "start_date": "2022-03-01",
+      "remote_eligible": true,
+      "remote_designation": "hybrid_3day"
+    },
+    {
+      "employee_id": "E1002",
+      "name": "Marco Bianchi",
+      "email": "marco.bianchi@northwindrobotics.example",
+      "role": "HR Business Partner",
+      "department": "People Operations",
+      "manager_id": "E1051",
+      "employment_type": "full_time_permanent",
+      "fte_percent": 100,
+      "office_location": "Zurich, CH",
+      "country_of_employment": "Switzerland",
+      "start_date": "2021-06-15",
+      "remote_eligible": true,
+      "remote_designation": "hybrid_3day"
+    },
+    {
+      "employee_id": "E1003",
+      "name": "Priya Nair",
+      "email": "priya.nair@northwindrobotics.example",
+      "role": "Robotics Controls Engineer",
+      "department": "Hardware Engineering",
+      "manager_id": "E1052",
+      "employment_type": "full_time_permanent",
+      "fte_percent": 100,
+      "office_location": "Basel, CH",
+      "country_of_employment": "Switzerland",
+      "start_date": "2023-09-11",
+      "remote_eligible": false,
+      "remote_designation": "onsite_required"
+    },
+    {
+      "employee_id": "E1004",
+      "name": "Jonas Weber",
+      "role": "Product Designer",
+      "department": "Product",
+      "manager_id": "E1053",
+      "employment_type": "part_time_permanent",
+      "fte_percent": 60,
+      "office_location": "Stafa, CH",
+      "country_of_employment": "Switzerland",
+      "start_date": "2024-01-08",
+      "remote_eligible": true,
+      "remote_designation": "fully_remote"
+    },
+    {
+      "employee_id": "E1005",
+      "name": "Aisha Khan",
+      "role": "Finance Analyst",
+      "department": "Finance",
+      "manager_id": "E1054",
+      "employment_type": "fixed_term_contract",
+      "fte_percent": 100,
+      "contract_end_date": "2026-12-31",
+      "office_location": "Zurich, CH",
+      "country_of_employment": "Switzerland",
+      "start_date": "2025-07-01",
+      "remote_eligible": true,
+      "remote_designation": "hybrid_3day"
+    },
+    {
+      "employee_id": "E1006",
+      "name": "Tom Andersson",
+      "role": "IT Support Specialist",
+      "department": "IT Operations",
+      "manager_id": "E1055",
+      "employment_type": "part_time_permanent",
+      "fte_percent": 40,
+      "office_location": "Zurich, CH",
+      "country_of_employment": "Switzerland",
+      "start_date": "2023-02-20",
+      "remote_eligible": true,
+      "remote_designation": "hybrid_3day"
+    }
+  ]
+}
