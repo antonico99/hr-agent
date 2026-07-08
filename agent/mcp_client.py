@@ -25,7 +25,7 @@ from mcp.client.stdio import stdio_client
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SERVER_SCRIPT = REPO_ROOT / "mcp_server" / "server.py"
 
-MCP_CALL_TIMEOUT_S = 20.0
+MCP_CALL_TIMEOUT_S = 45.0
 
 
 class MCPTimeoutError(RuntimeError):

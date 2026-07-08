@@ -258,7 +258,32 @@ def _dispatch(name: str, args: dict) -> dict:
     return {"error": f"Unknown tool: {name}"}
 
 
+def _warmup_rag():
+    """
+    Pre-load the embedding model and open the Chroma collection now, at MCP server
+    startup, rather than lazily on the first search_policy_documents/get_policy_section
+    call. Cold-loading sentence-transformers (which pulls in torch) can take well
+    over what feels like a reasonable per-request timeout on some machines --
+    notably Windows with real-time antivirus scanning the many DLLs torch ships
+    with, which can add tens of seconds on first import. Doing this once at server
+    startup means that cost is paid before any chat request arrives, so the first
+    real user message doesn't sit there waiting on it. All output during this is
+    routed to stderr (never stdout, which is reserved for the MCP protocol once the
+    stdio loop below starts).
+    """
+    print("[mcp_server] warming up RAG stack (embedding model + vector index)...", file=sys.stderr, flush=True)
+    try:
+        from rag.retrieve import _get_model, _get_collection
+        _get_model()
+        _get_collection()
+        print("[mcp_server] RAG stack ready.", file=sys.stderr, flush=True)
+    except Exception as e:
+        print(f"[mcp_server] RAG warmup failed ({e}); RAG-backed tools will error until this is resolved "
+              f"(run `python -m rag.ingest` if the index hasn't been built yet).", file=sys.stderr, flush=True)
+
+
 async def main():
+    _warmup_rag()
     async with stdio_server() as (read_stream, write_stream):
         await app.run(read_stream, write_stream, app.create_initialization_options())
 
