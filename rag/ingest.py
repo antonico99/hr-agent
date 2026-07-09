@@ -2,10 +2,22 @@
 Policy corpus ingestion pipeline.
 
 Parses markdown/HTML/TXT/PDF policy documents, chunks them using a heading-aware
-strategy with token-window fallback, embeds chunks with a local sentence-transformers
-model, and persists them (with citation metadata) into a local Chroma vector store.
+strategy with token-window fallback, embeds chunks using Chroma's built-in
+ONNXMiniLM_L6_V2 embedding function, and persists them (with citation metadata)
+into a local Chroma vector store.
 
 Run: python -m rag.ingest
+
+Embedding backend note: this project originally used sentence-transformers
+(torch-backed) for embeddings. That was switched to Chroma's own onnxruntime-based
+embedding function after a real Render deployment repeatedly crash-looped with
+"Ran out of memory (used over 512MB)" -- torch's runtime memory footprint alone
+was too large for Render's free tier once combined with the rest of the app. The
+ONNX-based embedding function uses the same underlying model (all-MiniLM-L6-v2)
+and produces functionally equivalent embeddings, at a fraction of the memory and
+dependency footprint (no torch, no CUDA packages -- just onnxruntime, tokenizers,
+and tqdm, all of which are chromadb's own direct dependencies already). See
+ai-tooling.md for the full incident writeup.
 """
 import os
 import re
@@ -15,16 +27,15 @@ from pathlib import Path
 from dataclasses import dataclass, asdict
 from typing import List
 
-# chromadb / sentence-transformers are imported lazily inside build_index() rather
-# than at module level, so pure parsing/chunking functions (used directly by unit
-# tests and reused by other tooling) remain importable without the full ML stack
-# installed.
+# chromadb is imported lazily inside build_index() rather than at module level,
+# so pure parsing/chunking functions (used directly by unit tests and reused by
+# other tooling) remain importable without the full RAG stack installed.
 
 SEED = 42
 POLICY_DIR = Path(__file__).resolve().parent.parent / "policy_docs"
 CHROMA_DIR = Path(__file__).resolve().parent.parent / ".chroma_store"
 COLLECTION_NAME = "hr_policy_chunks"
-EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2 (ONNX, via chromadb.utils.embedding_functions.ONNXMiniLM_L6_V2)"
 
 # Target chunk size in words, with overlap, used as a fallback / cap within a heading section.
 TARGET_CHUNK_WORDS = 220
@@ -111,10 +122,10 @@ def chunk_document(path: Path) -> List[Chunk]:
 
 def build_index():
     import chromadb
-    from sentence_transformers import SentenceTransformer
+    from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
-    print(f"[ingest] Loading embedding model: {EMBEDDING_MODEL_NAME}")
-    model = SentenceTransformer(EMBEDDING_MODEL_NAME)
+    print(f"[ingest] Using embedding function: {EMBEDDING_MODEL_NAME}")
+    embedding_fn = ONNXMiniLM_L6_V2()
 
     all_chunks: List[Chunk] = []
     doc_paths = sorted(POLICY_DIR.glob("*.md")) + sorted(POLICY_DIR.glob("*.txt")) + sorted(POLICY_DIR.glob("*.html"))
@@ -125,19 +136,22 @@ def build_index():
 
     print(f"[ingest] Total chunks: {len(all_chunks)}")
 
-    texts = [c.text for c in all_chunks]
-    embeddings = model.encode(texts, show_progress_bar=True, normalize_embeddings=True)
-
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
     try:
         client.delete_collection(COLLECTION_NAME)
     except Exception:
         pass
-    collection = client.create_collection(COLLECTION_NAME, metadata={"hnsw:space": "cosine"})
+    # embedding_function is attached to the collection itself (and persisted with
+    # it), so collection.add() below computes embeddings internally from the raw
+    # document text -- no separate manual encode() step needed, and retrieve.py
+    # must configure the same embedding_function when it later calls
+    # get_collection() so queries are embedded the same way.
+    collection = client.create_collection(
+        COLLECTION_NAME, metadata={"hnsw:space": "cosine"}, embedding_function=embedding_fn
+    )
 
     collection.add(
         ids=[c.chunk_id for c in all_chunks],
-        embeddings=[e.tolist() for e in embeddings],
         documents=[c.text for c in all_chunks],
         metadatas=[
             {

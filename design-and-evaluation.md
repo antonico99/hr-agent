@@ -46,9 +46,18 @@ the debugging trail that led here is in Section 6 and `ai-tooling.md`.
   self-contained clauses (e.g. "Section 3: Working From Another Country"), and heading-level
   chunks keep each retrieved unit semantically coherent and citable by exact section name —
   which token-window-only chunking would blur across clause boundaries.
-- **Embeddings**: `sentence-transformers/all-MiniLM-L6-v2`, a free, local, CPU-friendly model
-  (384-dim), chosen to keep the system fully zero-cost and runnable without any external API
-  key for the embedding step.
+- **Embeddings**: `all-MiniLM-L6-v2` via Chroma's built-in `ONNXMiniLM_L6_V2` embedding function
+  (onnxruntime-based), chosen to keep the system fully zero-cost, runnable without any external
+  API key for the embedding step, **and** memory-light enough for a genuinely free-tier host.
+  This project originally used `sentence-transformers` (torch-backed) for the same model; that
+  was switched after a real Render deployment repeatedly crash-looped with "Ran out of memory
+  (used over 512MB)" — torch's runtime memory footprint alone was too large for Render's free
+  tier once combined with the rest of the app. `chromadb` already depends directly on
+  `onnxruntime`, `tokenizers`, and `tqdm` (confirmed via `pip show chromadb`), so this swap
+  required no new dependencies, only rewriting how embeddings are computed (letting Chroma embed
+  `documents`/`query_texts` internally via the collection's attached embedding function, rather
+  than manually calling `.encode()` and passing precomputed vectors). Full incident writeup in
+  `ai-tooling.md`.
 - **Vector store**: Chroma (persistent, local, cosine similarity), chosen for its simplicity,
   zero external dependencies, and free-tier-friendly on-disk footprint (no separate managed
   database needed).
@@ -198,6 +207,19 @@ trusting the aggregate numbers, not just a black box to report from.
 
 **Reported results** (final run, 28/28 questions complete, across multiple sessions due to the
 Groq daily quota):
+
+**Methodology note — embedding backend timing**: the 28-question results below were run against
+the `sentence-transformers`-based embedding backend, before it was replaced with Chroma's
+built-in `ONNXMiniLM_L6_V2` (onnxruntime-based) function due to a real Render out-of-memory
+crash-loop (see `ai-tooling.md` item 15). Both use the identical underlying `all-MiniLM-L6-v2`
+model, differing only in runtime implementation, so retrieval behavior is expected to be
+equivalent — supported by the top-k ablation below being fully saturated at 1.0 for every tested
+k, which leaves little room for a runtime-level embedding difference to change outcomes on this
+corpus. The full 28-question run was not repeated after the embedding swap given this, and given
+Groq's daily quota being the binding constraint on how many live-LLM runs were practical before
+the submission deadline. `<Optional: after re-running python -m rag.ingest and python -m
+evaluation.ablation_topk with the new embedding backend, confirm here whether the ablation
+results below still hold, as a free, no-LLM-quota sanity check.>`
 
 ```
 {

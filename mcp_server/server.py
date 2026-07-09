@@ -260,21 +260,20 @@ def _dispatch(name: str, args: dict) -> dict:
 
 def _warmup_rag():
     """
-    Pre-load the embedding model and open the Chroma collection now, at MCP server
-    startup, rather than lazily on the first search_policy_documents/get_policy_section
-    call. Cold-loading sentence-transformers (which pulls in torch) can take well
-    over what feels like a reasonable per-request timeout on some machines --
-    notably Windows with real-time antivirus scanning the many DLLs torch ships
-    with, which can add tens of seconds on first import. Doing this once at server
-    startup means that cost is paid before any chat request arrives, so the first
-    real user message doesn't sit there waiting on it. All output during this is
-    routed to stderr (never stdout, which is reserved for the MCP protocol once the
-    stdio loop below starts).
+    Open the Chroma collection (which lazily loads its attached ONNX embedding
+    function on first real use) now, at MCP server startup, rather than lazily on
+    the first search_policy_documents/get_policy_section call. This keeps the
+    "expensive first call" cost out of any user-facing chat request. This step is
+    now much lighter than it originally was: an earlier version used
+    sentence-transformers (torch-backed), whose memory footprint caused repeated
+    out-of-memory crashes on Render's free tier in practice -- see ai-tooling.md.
+    The current onnxruntime-based embedding function is dramatically lighter. All
+    output during this is routed to stderr (never stdout, which is reserved for
+    the MCP protocol once the stdio loop below starts).
     """
     print("[mcp_server] warming up RAG stack (embedding model + vector index)...", file=sys.stderr, flush=True)
     try:
-        from rag.retrieve import _get_model, _get_collection
-        _get_model()
+        from rag.retrieve import _get_collection
         _get_collection()
         print("[mcp_server] RAG stack ready.", file=sys.stderr, flush=True)
     except Exception as e:

@@ -101,7 +101,8 @@ output/logs, not anticipated in advance:
    moving this cold-load to a warmup step at MCP server startup (`_warmup_rag()` in
    `mcp_server/server.py`), so the cost is paid once at boot instead of on a user's first
    message, plus a separate, more generous timeout (120s) specifically for the startup handshake
-   versus regular per-request calls (45s).
+   versus regular per-request calls (45s). (The `torch`/`sentence-transformers` embedding backend
+   referenced here was itself later replaced entirely -- see item 15.)
 10. **Zip packaging bug silently dropped `.gitignore` and the entire CI/CD workflow**: an
     overly broad `zip -x "*.git*"` exclude pattern (intended to exclude `.git/` internals) also
     matched `.gitignore` and `.github/` as substrings, silently omitting them from every
@@ -135,6 +136,47 @@ output/logs, not anticipated in advance:
     signal. Both heuristics were broadened to phrase-based detection. This is a useful, generally
     applicable lesson about automated LLM evaluation: a scoring script's false negatives can look
     identical to a model's real failures unless someone actually reads the raw output.
+14. **First real Render deploy failed outright: app startup blocked the port from ever binding**.
+    A real deployment log showed Render's health check reporting "No open ports detected" for
+    several minutes, then the app's own internal MCP-startup timeout firing and killing the
+    process before it ever bound a port -- so the deploy was marked failed. Root cause: FastAPI's
+    `lifespan` startup was `await`-ing the full MCP subprocess launch + RAG warmup before
+    `yield`-ing, which blocks uvicorn from binding its port until that finishes; on Render's more
+    constrained free-tier CPU, warmup apparently took longer than expected. Fixed by launching
+    MCP/RAG warmup as a background task instead, so the port binds immediately (liveness) and
+    only `/chat` (not `/health` or the port itself) waits on the agent actually being ready
+    (readiness) -- a standard pattern for slow-starting backends behind a platform health check.
+    Fixing this surfaced a second, related bug: `HRMCPClient.__aenter__()`/`__aexit__()` were
+    being called from two different asyncio tasks (background-task enter, outer-task exit),
+    which violates `anyio`'s requirement that cancel scopes be entered and exited from the same
+    task -- confirmed by the exact same `RuntimeError: Attempted to exit cancel scope in a
+    different task than it was entered in` appearing both locally and in the real Render log.
+    Fixed by giving the MCP client's entire lifecycle (enter, serve, exit) to one dedicated
+    background task instead of splitting it across two.
+15. **Second real Render deploy crash-looped from an out-of-memory kill**. After fixing #14, the
+    app deployed and started, but Render's own Events tab showed repeated "Instance failed: Ran
+    out of memory (used over 512MB) while running your code," alternating with brief healthy
+    windows -- a classic crash-loop pattern (confirmed by alternating 502s and successful
+    `"mcp": "warming_up"` responses depending on exactly when the URL was hit relative to a
+    restart). Root cause: `sentence-transformers` pulls in `torch`, whose runtime memory
+    footprint alone was too large for Render's free-tier 512MB limit once combined with the rest
+    of the app -- confirmed independently by the build log itself, which showed a long tail of
+    unused `nvidia-cuda-*`/`nvidia-cublas`/`nvidia-cudnn` packages being installed even though
+    Render's free tier has no GPU at all (the default PyPI `torch` wheel bundles full CUDA
+    support unconditionally). Fixed by switching the embedding backend entirely, from
+    `sentence-transformers` to Chroma's own built-in `ONNXMiniLM_L6_V2` embedding function
+    (onnxruntime-based, confirmed via `pip show chromadb` to already be a direct dependency of
+    `chromadb` itself -- no new packages needed). This uses the identical underlying
+    `all-MiniLM-L6-v2` model, so no accuracy change was expected, but with a dramatically smaller
+    memory and dependency footprint (no `torch`, no CUDA packages). Locally, this also cut
+    RAG-stack warmup time from up to 60+ seconds down to well under 1 second. One earlier,
+    separate attempt to reduce this footprint by installing a CPU-only `torch` build via
+    `--extra-index-url` was tried first, appeared to work in a quick sandbox test, but turned out
+    to be a false positive (the test's network egress silently fell back to the default index
+    rather than actually reaching the CPU-only one) -- caught before shipping by testing the
+    *actual* resulting package list, not just whether the install command exited successfully,
+    and reverted in favor of removing the heavy dependency entirely rather than trying to slim it
+    down.
 
 ## Mock data plausibility
 

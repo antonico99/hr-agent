@@ -24,16 +24,20 @@ frontend (`npm run build`), then start `uvicorn app.backend.main:app`.
 Render's free tier spins the service down after ~15 minutes of inactivity. On the next request:
 
 - Cold start includes: container boot, then the MCP server subprocess launching and warming up
-  the RAG stack (loading the `sentence-transformers` embedding model into memory, opening the
-  persisted Chroma collection) **before** the app finishes startup and can serve any request —
-  see `[startup]` logs. This warmup happens once per container start, not per request.
-- **Locally, this warmup step alone was observed taking anywhere from ~6 seconds to over 60
-  seconds** depending on the machine (see `ai-tooling.md` for the investigation) — expect Render's
-  free-tier CPU allocation to land somewhere in a similar range, possibly slower. This is on top
-  of, not instead of, Render's own container cold-boot time.
-- **Measured cold-start latency (Render)**: `<fill in after first deploy — budget for this being
-  potentially 30-90+ seconds combined, given the local warmup timing above; if it's
-  surprisingly fast, update this with the real number>`.
+  the RAG stack (opening the persisted Chroma collection, which lazily initializes its attached
+  ONNX embedding function) **before** the app finishes startup and can serve any request — see
+  `[startup]` logs. This warmup happens once per container start, not per request, and does
+  **not** block the app from binding its port / answering `/health` (see the liveness-vs-readiness
+  note in `ai-tooling.md`) — Render's own deploy health check succeeds immediately regardless of
+  warmup duration.
+- **A real Render deployment initially crash-looped** with "Ran out of memory (used over 512MB)"
+  during this warmup step, because the original embedding backend (`sentence-transformers`,
+  torch-backed) was too memory-heavy for the free tier's 512MB limit. This was fixed by switching
+  to Chroma's built-in `ONNXMiniLM_L6_V2` embedding function (onnxruntime-based, no torch) — see
+  `ai-tooling.md` for the full incident and fix. Locally, this dropped warmup time from up to
+  60+ seconds down to under 1 second in testing; expect Render's free-tier CPU to be slower than
+  a local dev machine but nowhere near the previous torch-based footprint.
+- **Measured cold-start latency (Render)**: `<fill in after redeploying with the ONNX fix>`.
 - **Measured warm-start latency** (subsequent requests, once the container and RAG stack are
   already warm): `<fill in — typically a few seconds up to ~30-40s depending on how many tool
   calls a given question requires; see the latency figures in design-and-evaluation.md Section
@@ -51,7 +55,15 @@ than reporting falsely healthy.
 - `CORS_ORIGINS` = `*` (single-service deployment serves the frontend from the same origin, so
   this is mainly relevant for local dev against a deployed backend)
 
-## Known exceptions / issues (fill in if applicable)
+## Known exceptions / issues
 
-`<Document here if the deployed URL was ever unreachable during grading, and why, per the
-project's allowance for documenting an exceptional deployment issue.>`
+**Resolved before final submission**: the first deployment attempt crash-looped repeatedly with
+Render's own event log reporting "Ran out of memory (used over 512MB) while running your code."
+Root cause: the original embedding backend (`sentence-transformers`, which pulls in `torch`) was
+too memory-heavy for Render's free-tier 512MB limit. Fixed by switching to Chroma's built-in
+onnxruntime-based embedding function (`ONNXMiniLM_L6_V2`), which uses the same underlying
+`all-MiniLM-L6-v2` model with a dramatically smaller runtime memory footprint and no `torch`
+dependency at all. See `ai-tooling.md` for the full incident writeup, including how it was
+diagnosed (Render's Events tab, not just the request logs).
+
+`<Document here if the deployed URL was ever unreachable during grading after this fix, and why.>`

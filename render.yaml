@@ -19,7 +19,9 @@ services:
       - key: CORS_ORIGINS
         value: "*"
     healthCheckPath: /health
-    # Free-tier note: this service spins down after ~15 min of inactivity and takes
-    # roughly 30-60s to cold-start on the next request (includes loading the
-    # sentence-transformers embedding model into memory). See deployed.md for
-    # measured cold-start vs warm-start latency.
+    # Free-tier note: this service spins down after ~15 min of inactivity and cold-starts
+    # on the next request (includes opening the Chroma index / ONNX embedding function --
+    # see rag/retrieve.py and ai-tooling.md item 15 for why this isn't sentence-transformers
+    # /torch, which caused real out-of-memory crashes on this same free tier). See deployed.md
+    # for measured cold-start vs warm-start latency. Port binding is NOT blocked on this
+    # warmup finishing (see app/backend/main.py and ai-tooling.md item 14).
