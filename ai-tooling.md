@@ -177,6 +177,22 @@ output/logs, not anticipated in advance:
     *actual* resulting package list, not just whether the install command exited successfully,
     and reverted in favor of removing the heavy dependency entirely rather than trying to slim it
     down.
+16. **Deployed chat failed with a generic "Failed to fetch," despite `/health` working fine**.
+    After the previous two fixes, the app deployed and `/health` reported everything healthy, but
+    sending a chat message from the deployed site failed immediately with no server-side log line
+    at all (i.e. the request never reached the backend). Root cause: the React frontend's API base
+    URL (`API_BASE`) fell back to a hardcoded `http://localhost:8000` when no build-time
+    `VITE_API_BASE` was set -- which is exactly the case on Render, since the single-service
+    deployment is meant to serve the frontend and backend from the same origin and so never sets
+    that variable. Every visitor's browser was therefore trying to reach `localhost:8000` on
+    their *own* machine, which doesn't exist there, and modern browsers additionally block plain
+    `http://` fetches from an `https://` page (mixed content) -- either alone produces exactly
+    this symptom. Fixed by changing the fallback to an empty string, which resolves as a relative
+    path against the page's own origin -- correct for the single-service deployment. Local dev
+    was unaffected, since it already sets `VITE_API_BASE` explicitly via `.env` rather than
+    depending on this fallback. A good reminder that a passing `/health` check only proves the
+    backend is reachable *directly*; it says nothing about whether the frontend is actually
+    configured to reach it.
 
 ## Mock data plausibility
 

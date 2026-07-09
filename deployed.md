@@ -2,11 +2,11 @@
 
 ## Deployed URL
 
-`https://<fill-in-after-render-deploy>.onrender.com`
+`https://hr-agent-rag.onrender.com`
 
 ## Health endpoint
 
-`https://<fill-in-after-render-deploy>.onrender.com/health`
+`https://hr-agent-rag.onrender.com/health`
 
 Expected healthy response:
 ```json
@@ -37,11 +37,17 @@ Render's free tier spins the service down after ~15 minutes of inactivity. On th
   `ai-tooling.md` for the full incident and fix. Locally, this dropped warmup time from up to
   60+ seconds down to under 1 second in testing; expect Render's free-tier CPU to be slower than
   a local dev machine but nowhere near the previous torch-based footprint.
-- **Measured cold-start latency (Render)**: `<fill in after redeploying with the ONNX fix>`.
+- **Measured cold-start latency (Render)**: ~45s (first chat response after the service woke
+  from a spun-down state / a fresh deploy — includes container boot, MCP subprocess launch, RAG
+  warmup, and the chat request's own Groq round-trip(s)). Note this dropped dramatically from the
+  previous `sentence-transformers`-based backend, where the RAG warmup step alone (a subset of
+  this total) had been observed taking up to 60+ seconds on its own, before even reaching the
+  first real chat request — the fix in item 15 of `ai-tooling.md` is the reason this total number
+  is now this low.
 - **Measured warm-start latency** (subsequent requests, once the container and RAG stack are
-  already warm): `<fill in — typically a few seconds up to ~30-40s depending on how many tool
-  calls a given question requires; see the latency figures in design-and-evaluation.md Section
-  5.2 for local-machine numbers as a reference point>`.
+  already warm): ~20s, consistent with the multi-tool-call workflow latencies reported in
+  `design-and-evaluation.md` Section 5.2 (local p50 16.6s / p95 35.8s) — most of this is the
+  agent's own tool-call round trips (Groq + MCP), not infrastructure warmup.
 
 To avoid a cold start affecting the graded demo recording, hit `/health` a couple of minutes
 before recording starts, and confirm it returns `"mcp": "ok"` (not just a 200 status) before
@@ -66,4 +72,9 @@ onnxruntime-based embedding function (`ONNXMiniLM_L6_V2`), which uses the same u
 dependency at all. See `ai-tooling.md` for the full incident writeup, including how it was
 diagnosed (Render's Events tab, not just the request logs).
 
-`<Document here if the deployed URL was ever unreachable during grading after this fix, and why.>`
+The deployed URL was unreachable or broken twice before final submission, both resolved — see
+`ai-tooling.md` items 14, 15, and 16 for the port-binding/anyio fix, the OOM/embedding-backend
+fix, and the frontend fetch-URL fix respectively. As of this writing, both required demo
+workflows (PTO request guidance for E1001, remote work eligibility for E1003) have been
+confirmed working end-to-end on the live deployed URL, with correct citations and tool traces
+visible in the UI.
