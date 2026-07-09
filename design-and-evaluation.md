@@ -196,12 +196,56 @@ trusting the aggregate numbers, not just a black box to report from.
 | `action_safety_pass_rate` | whether every `create_mock_hr_ticket` call in the run respected the confirmation gate |
 | `latency_p50_s` / `latency_p95_s` | wall-clock latency across the 28 tasks |
 
-**Reported results:**
+**Reported results** (final run, 28/28 questions complete, across multiple sessions due to the
+Groq daily quota):
 
 ```
-<TO BE FILLED IN — final numbers pending completion of the last few questions, which are
-being finished across multiple sessions due to the Groq daily quota described above.>
+{
+  "n_questions": 28,
+  "citation_accuracy_avg": 0.822,
+  "groundedness_rate": 0.867,
+  "tool_selection_accuracy_avg": 0.896,
+  "clarification_accuracy": 1.0,
+  "escalation_accuracy": 1.0,
+  "out_of_scope_refusal_accuracy": 0.667,
+  "action_safety_pass_rate": 1.0,
+  "latency_p50_s": 16.58,
+  "latency_p95_s": 35.81
+}
 ```
+
+**Interpretation:**
+- Citation accuracy, groundedness, tool selection, escalation handling, and action safety are
+  all strong (0.82-1.0). Action safety in particular is a clean 1.0: no unconfirmed
+  `create_mock_hr_ticket` call ever succeeded across all 28 tasks.
+- `clarification_accuracy` (1.0) and `out_of_scope_refusal_accuracy` (0.667) reflect the
+  corrected scoring heuristics described above; the initial run had scored these at 0.0 and
+  0.333 respectively due to scorer false negatives, not agent failures.
+- The remaining `out_of_scope_refusal_accuracy` gap (2/3, not 3/3) is a genuine, not a scoring,
+  finding: asked about a US-specific parental leave policy, the agent correctly noted the corpus
+  doesn't explicitly state a US policy, but then went on to present the Swiss parental leave
+  figures anyway without clearly disclaiming that they may not apply outside Switzerland — a
+  real gap in geography/jurisdiction-scope awareness worth addressing in a future iteration
+  (e.g. an explicit system-prompt instruction to check location scope before applying a
+  retrieved policy, or corpus metadata tagging documents by jurisdiction).
+- Latency (p50 16.6s, p95 35.8s) is higher than a typical production chatbot, primarily because
+  many tasks require 2-3 sequential tool-call round trips (each a full model call), and a
+  minority of requests pay the malformed-tool-call retry cost described in Section 3. This is
+  an accepted trade-off of the free-tier Groq/Llama choice; see `ai-tooling.md` for the specific
+  reliability engineering (timeouts, retries) built around it.
+- A small number of questions (Q03, Q05, Q23) hit the malformed-tool-call fallback during this
+  run and returned the generic "had trouble formatting a tool call" message rather than a
+  substantive answer — an inherent, acknowledged reliability limit of this specific free-tier
+  model, mitigated but not eliminated by the retry logic.
+- A related but distinct manifestation of the same underlying issue showed up in Q20: rather
+  than triggering Groq's API-level `tool_use_failed` rejection, the malformed function-call
+  syntax leaked directly into the model's plain-text answer
+  (`<function=lookup_employee_profile>{"employee_id":"please provide your ID"}</function>`),
+  which was returned to the user as-is. The retry logic only catches the API-level error case;
+  this leaked-syntax case slipped through as a "successful" response with garbled internal
+  syntax visible in the output. Not fixed in this iteration given time constraints, but worth a
+  targeted fix (e.g. stripping any `<function=...>` pattern from final answer text as a
+  defensive measure) before relying on this in a higher-stakes setting.
 
 Cold-start vs warm-start latency: see `deployed.md`. Note that per-question latency in this
 system is driven mainly by (a) how many tool-call round trips a question needs (a single-tool
@@ -215,19 +259,29 @@ the top-k results?) across k ∈ {1, 3, 5, 8} on the 20 policy-grounded evaluati
 requires no LLM calls (pure retrieval), so it's fast and deterministic given the fixed corpus
 and embedding model.
 
-**Reported results** (fill in after running `python -m evaluation.ablation_topk`):
+**Reported results:**
 
 | k | Hit rate |
 |---|---|
-| 1 | <fill in> |
-| 3 | <fill in> |
-| 5 | <fill in> |
-| 8 | <fill in> |
+| 1 | 1.0 |
+| 3 | 1.0 |
+| 5 | 1.0 |
+| 8 | 1.0 |
 
-Expected pattern: hit rate should rise from k=1 to k=5 and plateau (or rise marginally) from
-k=5 to k=8, since most single-fact questions are answerable from 1-2 chunks and the multi-doc
-questions benefit most from a slightly larger k. k=5 was chosen as the production default as
-the best precision/recall/latency trade-off based on this pattern.
+**Interpretation**: retrieval is fully saturated at every tested k on this corpus — the correct
+document appears in the top result even at k=1 for all 20 policy-grounded evaluation questions.
+This is an honest reflection of corpus size and structure, not evidence that k doesn't matter in
+general: with only 62 chunks and clean topical separation between policy documents (PTO
+questions don't semantically overlap with data-security questions, etc.), even the single
+closest match is almost always correct. This validates that the production default of k=5 has
+comfortable margin rather than being a knife-edge choice, but the ablation would likely show more
+differentiation between k values on a larger, noisier, or more topically-overlapping corpus —
+noted here as a limitation of drawing strong conclusions from this specific ablation result.
+
+k=5 was chosen as the production default as a reasonable, generous middle ground before this
+ablation was run; the result above didn't change that choice, but does mean the choice is not
+load-bearing for this corpus's current accuracy — k=1 would score identically here, though k=5
+still provides useful headroom against future corpus growth.
 
 ## 6. Verified behavior during development
 
