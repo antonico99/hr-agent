@@ -31,8 +31,8 @@ MCP_CALL_TIMEOUT_S = 45.0
 # wait for the subprocess's RAG-stack warmup (embedding model + vector index load) to
 # finish first -- which can legitimately take much longer than a normal tool call,
 # especially on a slow first import (e.g. antivirus-scanned torch DLLs on Windows).
-MCP_STARTUP_TIMEOUT_S = 120.0
-
+#MCP_STARTUP_TIMEOUT_S = 120.0
+MCP_STARTUP_TIMEOUT_S = 600.0
 
 class MCPTimeoutError(RuntimeError):
     """Raised when an MCP call (discovery or tool execution) doesn't complete

@@ -5,57 +5,147 @@ this project and what worked well vs. what didn't.
 
 ## Tools used
 
-- **Claude (Anthropic, in a chat/agentic coding session)**: used to scaffold the entire
-  repository structure, write the policy corpus documents, mock structured datasets, the RAG
-  ingestion/retrieval pipeline, the MCP server and its 7 tools, the agent orchestrator (Claude
-  tool-use loop), the FastAPI backend, the React frontend, the evaluation harness and ablation
-  script, the CI/CD workflow, and this documentation set.
+- **Claude (Anthropic, in an agentic coding session)**: used throughout the project, in two
+  phases:
+  1. **Initial scaffolding**: the repository structure, policy corpus documents, mock structured
+     datasets, RAG ingestion/retrieval pipeline, MCP server and its 7 tools, agent orchestrator,
+     FastAPI backend, React frontend, evaluation harness and ablation script, CI/CD workflow, and
+     this documentation set.
+  2. **Live debugging on the actual target machine** (Windows, VS Code, a real Groq API key):
+     once the app was running for real rather than in a sandbox, a substantial number of
+     integration issues surfaced that only show up under real conditions (real OS, real network,
+     real free-tier rate limits) — these are documented in detail below, since finding and fixing
+     them was a large and genuinely useful part of the actual engineering work on this project,
+     not just a footnote.
 
 ## What worked well
 
-- **Iterative build-and-verify in a sandboxed environment**: rather than writing all files
-  blind, each core module was actually executed and tested as it was written — the heading-aware
-  chunking logic was run against the real 8-document corpus, the MCP server was spun up as a
-  real subprocess and driven through the actual stdio protocol (tool discovery + tool calls),
-  and the FastAPI `/health` endpoint was hit with a real TestClient to confirm live MCP
-  connectivity. This caught real bugs early (see below) rather than deferring bug discovery to
-  a later manual test pass.
-- **Generating the policy corpus with cross-references baked in**: asking for policy documents
-  that deliberately reference each other (e.g., Remote Work policy pointing to Data Security and
-  Equipment policies for workations) produced a corpus well-suited to the rubric's "at least one
-  complex question requiring retrieval from multiple policy documents" requirement, rather than
-  needing to retrofit cross-references afterward.
-- **Test-driven correction of a real namespace bug**: naming the local MCP server package `mcp/`
-  collided with the installed `mcp` pip SDK package that the server code imports from
-  (`from mcp.server import Server`). This was caught immediately when a live import test failed,
-  and fixed by renaming the local package to `mcp_server/`. This is exactly the kind of subtle
-  bug that's easy to miss without actually running the code.
+- **Iterative build-and-verify in a sandboxed environment (initial build)**: rather than writing
+  all files blind, each core module was actually executed and tested as it was written — the
+  heading-aware chunking logic was run against the real 8-document corpus, the MCP server was
+  spun up as a real subprocess and driven through the actual stdio protocol, and the FastAPI
+  `/health` endpoint was hit with a real TestClient. This caught real bugs early (e.g. a package
+  naming collision, below) rather than deferring bug discovery to a later manual test pass.
+- **Generating the policy corpus with cross-references baked in**: policy documents that
+  deliberately reference each other (e.g., Remote Work policy pointing to Data Security and
+  Equipment policies for workations) produced a corpus well-suited to the rubric's multi-document
+  question requirement without needing retrofitted cross-references.
+- **Treating "it runs in the sandbox" as the start of testing, not the end**: the most valuable
+  part of this collaboration was continuing to debug live once the app was deployed to the
+  actual target machine, using real terminal output, real timing measurements, and targeted
+  diagnostic logging to narrow down root causes rather than guessing — see the log below.
+- **Systematic root-cause narrowing under real symptoms**: several issues in the list below (the
+  HF Hub hang, the Groq SDK default timeout, the RAG-stack cold-load time) presented with an
+  *identical* surface symptom — the chat UI stuck on "..." with no error — and were only
+  distinguished by adding fine-grained step-by-step logging and timing to the actual request
+  path, then reading real terminal output line by line until the fix followed logically from what
+  the logs showed, rather than pattern-matching to the most common cause of "it's stuck."
 
-## What didn't work well / limitations of AI-assisted development here
+## What didn't work well / issues found and fixed during live testing
 
-- **Sandbox resource constraints**: the development sandbox had limited disk space, which made
-  it impractical to install the full `sentence-transformers` + `torch` stack there to run a
-  live end-to-end embedding + retrieval test. This was mitigated by (a) making the heavy ML
-  imports lazy throughout the codebase (`rag/retrieve.py`, `rag/ingest.py`) so the pure parsing
-  and tool-dispatch logic could still be exercised and unit-tested without the full stack, and
-  (b) documenting that the full `python -m rag.ingest` run and live-LLM evaluation run need to
-  happen in an environment with those dependencies installed (a local dev machine, or CI, both
-  of which install from `requirements.txt`). This lazy-loading approach also turned into a
-  genuine robustness improvement (RAG tool failures degrade gracefully instead of crashing the
-  MCP server), which is now covered by tests.
-- **No live LLM calls were made during this build session** (no API key was available in the
-  sandbox), so the agent orchestrator's actual tool-selection behavior under a real Claude call,
-  and the evaluation harness's live metrics, have not yet been run end-to-end at the time this
-  document was drafted — see `design-and-evaluation.md` Section 5.2 for the placeholder metrics
-  table that must be filled in with real numbers after running `evaluation/run_eval.py` with a
-  valid `GROQ_API_KEY`, ideally locally before final submission.
-- **Mock data plausibility**: the AI-generated mock employee/PTO/benefits records were reviewed
-  for internal consistency (e.g., the FTE-percentage eligibility tables in `benefits_status.json`
-  actually match the thresholds stated in `policy_docs/03_benefits.md`), but should be spot-checked
-  once more before the demo recording to make sure the two required demo scenarios (PTO request
-  for E1001, remote work eligibility for E1003) produce the intended talking points.
+In rough chronological order, each was found by running the real app and reading real error
+output/logs, not anticipated in advance:
+
+1. **`.env` not actually loaded**: `python-dotenv` was listed as a dependency but nothing called
+   `load_dotenv()`, so `GROQ_API_KEY` was never read into the environment despite being present
+   in `.env`. Fixed by adding `load_dotenv()` at the top of `app/backend/main.py` and
+   `evaluation/run_eval.py`. A `.env` file existing is not the same as it being loaded — an easy
+   mistake to make and an easy one to miss until the resulting `GroqError` is read carefully.
+2. **Local package name collision**: the MCP server package was initially named `mcp/`, which
+   collided with the installed `mcp` pip SDK package that the server code imports from
+   (`from mcp.server import Server`). Caught immediately by a live import test failing; fixed by
+   renaming to `mcp_server/`.
+3. **Groq function-calling format, not Anthropic's**: switching the LLM provider from Claude to
+   Groq (for a fully free-tier system) required rewriting the agent orchestrator's tool-use loop
+   from Anthropic's `tool_use` content-block format to OpenAI-style `tool_calls` (Groq's chat
+   completions API is OpenAI-compatible) — different message roles, different tool schema shape,
+   different response parsing. This is a full rewrite of the orchestrator's core loop, not a
+   drop-in provider swap.
+4. **`uvicorn --reload` watching `.venv` on Windows**: with `--reload` enabled, the first time
+   certain packages (numpy, onnxruntime, etc.) wrote their compiled bytecode cache, the file
+   watcher saw this as a source change and restarted the entire server mid-request, tearing down
+   and relaunching the MCP subprocess repeatedly. Symptom looked like random extreme slowness;
+   root cause was visible directly in the terminal once we looked for `WatchFiles detected
+   changes in '.venv\...'`. Fixed by dropping `--reload` for normal runs (see README for a scoped
+   alternative).
+5. **Hugging Face Hub "check for updates" network call causing multi-minute hangs**: even with
+   the embedding model already downloaded and cached, `sentence-transformers` still made a
+   network call to huggingface.co to check for a newer version on every load, unless told not
+   to. On a slow or restrictive network this could hang for a long time before silently falling
+   back to the local cache. Fixed by setting `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1`
+   before loading the model in `rag/retrieve.py`, since the model is never re-downloaded at
+   runtime anyway.
+6. **MCP server relaunched per request**: the original design launched a fresh MCP server
+   subprocess (and lazily loaded the embedding model inside it) on every single `/chat` request.
+   This meant every message paid the model-loading cost again. Fixed by moving subprocess launch
+   to FastAPI's `lifespan` startup hook (`app/backend/main.py`), with a single shared connection
+   reused for the life of the process, plus a basic reconnect-once-if-dead safety net.
+7. **No timeout on the Groq client**: the Groq SDK's default timeout is very long (and, combined
+   with the SDK's own internal retry count, could compound further), so a network hiccup could
+   leave a request hanging for several minutes with zero error output — this happened in
+   practice and was initially indistinguishable from other "stuck" symptoms. Fixed with an
+   explicit `Groq(timeout=30.0, max_retries=1)`.
+8. **No timeout on MCP tool calls either**: once the Groq timeout was ruled out via live timing
+   logs, the same class of problem was found one layer down — MCP stdio calls
+   (`agent/mcp_client.py`) had no timeout at all. Fixed with `asyncio.wait_for()` around every
+   MCP call, plus step-by-step diagnostic logging (`[mcp_client] call_tool: X(...)...` /
+   `... returned.`) added specifically to make the *next* hang (if any) immediately show which
+   exact call was stuck, rather than requiring another multi-step diagnostic session.
+9. **Cold-loading the RAG stack is genuinely slow, and was happening on the user's first
+   message**: once instrumented, logs showed the *first* call to `search_policy_documents` in a
+   freshly started MCP subprocess consistently timing out — not because of a stuck pipe (a
+   controlled A/B test with a deliberately noisy fake tool confirmed the MCP SDK tolerates stray
+   subprocess output without corrupting the protocol), but because importing `torch` +
+   `sentence-transformers` + opening the Chroma index cold can legitimately take well over the
+   original 20-second timeout, especially on Windows with real-time antivirus scanning. Fixed by
+   moving this cold-load to a warmup step at MCP server startup (`_warmup_rag()` in
+   `mcp_server/server.py`), so the cost is paid once at boot instead of on a user's first
+   message, plus a separate, more generous timeout (120s) specifically for the startup handshake
+   versus regular per-request calls (45s).
+10. **Zip packaging bug silently dropped `.gitignore` and the entire CI/CD workflow**: an
+    overly broad `zip -x "*.git*"` exclude pattern (intended to exclude `.git/` internals) also
+    matched `.gitignore` and `.github/` as substrings, silently omitting them from every
+    delivered archive, including the required `.github/workflows/ci.yml`. Caught only because
+    the person building this project noticed a file was missing and asked. Fixed by scoping the
+    exclude pattern precisely and adding an automated full file-parity check (diffing every file
+    in the source tree against every file in the archive) before treating any packaging as done —
+    a good reminder that "the command ran without an error" is not the same as "the output is
+    correct," and that automated verification catches what a visual skim misses.
+11. **Intermittent malformed tool-call generation on Groq**: `llama-3.3-70b-versatile`
+    occasionally emits a malformed function-call wrapper (`<function=name{...}</function>`
+    instead of valid JSON), which Groq's API rejects with a 400 `tool_use_failed` error. This is
+    a known characteristic of this model on Groq's function-calling API, observed directly in
+    live testing on multiple different questions (not one specific prompt). Mitigated with
+    automatic retry-with-backoff on this specific error code; in practice, a failed message
+    resent by the user almost always succeeds on the next attempt, confirmed via live testing.
+12. **Groq free-tier daily token quota**: hit directly during iterative manual testing and eval
+    runs (`Rate limit reached ... tokens per day (TPD): Limit 100000`). Handled with a specific
+    caught exception distinct from the malformed-call case, returning a clear message with the
+    actual wait time parsed out of Groq's own error text. This also motivated making the
+    evaluation harness fully resumable (progress saved after every question, automatic skip of
+    completed questions on rerun, plus a `--redo` flag to force specific questions to re-run) —
+    a genuine free-tier-project design constraint, not just a nice-to-have.
+13. **Two false negatives found in the evaluation scorer itself**: after the first full
+    28-question run, manually reading the actual answer text for low-scoring questions found
+    that the automated scorer, not the agent, was wrong twice: a correct clarification request
+    phrased as a statement rather than a literal question was marked as "not a clarification"
+    (the heuristic required a `?` character), and a correct "not covered by our policies"
+    refusal was marked as "not refused" because `search_policy_documents` always returns its
+    top-k results whether or not they're relevant, so "zero citations" isn't a reliable refusal
+    signal. Both heuristics were broadened to phrase-based detection. This is a useful, generally
+    applicable lesson about automated LLM evaluation: a scoring script's false negatives can look
+    identical to a model's real failures unless someone actually reads the raw output.
+
+## Mock data plausibility
+
+The AI-generated mock employee/PTO/benefits records were reviewed for internal consistency
+(e.g., the FTE-percentage eligibility tables in `benefits_status.json` match the thresholds
+stated in `policy_docs/03_benefits.md`), and this was confirmed correct in practice via live
+testing — e.g. the PTO workflow for E1001 and the remote-work eligibility workflow for E1003
+both produced answers consistent with the underlying mock records and policy text.
 
 ## Responsibility
 
-All AI-assisted code and documentation in this repository was reviewed, tested, and is the
-responsibility of the submitting student, per the project's plagiarism policy.
+All AI-assisted code and documentation in this repository was reviewed, tested — including
+extensive live testing on the actual target environment, not just in a development sandbox —
+and is the responsibility of the submitting student, per the project's plagiarism policy.

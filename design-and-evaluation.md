@@ -5,8 +5,11 @@
 Single free-tier Render web service running one FastAPI process that:
 - Serves the built React chat UI as static files.
 - Exposes `/chat` and `/health`.
-- Hosts the agent orchestrator, which launches the MCP server as a **stdio subprocess** on
-  each request and drives a Groq (Llama 3.3 70B) tool-use loop against it.
+- Hosts the agent orchestrator, which drives a Groq (Llama 3.3 70B) tool-use loop against an
+  MCP server reached over **stdio**.
+- The MCP server is launched **once**, at FastAPI startup (via a `lifespan` context manager),
+  and that single subprocess/connection is reused for every request for the life of the
+  process — see Section 6 for why this replaced an earlier per-request design.
 - The MCP server reads the local Chroma vector store (policy RAG index) and mock JSON data
   files (employees, PTO, benefits, tickets).
 
@@ -21,6 +24,14 @@ HTTP service. The MCP client (`agent/mcp_client.py`) is written so that swapping
 HTTP/Streamable-HTTP transport (for a separately-deployed MCP service) would only require
 changing the transport construction, not the calling code — `discover_tools()` /
 `call_tool()` stay the same regardless of transport.
+
+**Why one long-lived subprocess instead of one per request:** an earlier version of this
+project launched a fresh MCP server subprocess for every `/chat` request. This worked but was
+slow, because the embedding model (loaded lazily on first RAG-tool use) had to be reloaded from
+scratch on every single message. Moving subprocess launch + RAG-stack warmup to FastAPI's
+`lifespan` startup hook (`app/backend/main.py`), with the orchestrator reusing that one
+connection for every subsequent request, removed that repeated cost entirely. Full detail and
+the debugging trail that led here is in Section 6 and `ai-tooling.md`.
 
 ## 2. RAG design
 
@@ -88,6 +99,25 @@ never exposed to the end user.
   to ask a clarifying question before calling any tool that needs that information.
 - If the agent exceeds `MAX_TOOL_ITERATIONS` (6) without producing a final answer, a safety-net
   response is returned instead of looping indefinitely or erroring.
+- **Malformed tool-call generation**: `llama-3.3-70b-versatile` on Groq intermittently emits a
+  malformed function-call wrapper instead of valid JSON, which Groq's API rejects with a 400
+  `tool_use_failed` error. This is a known, documented quirk of this model on Groq's function
+  calling, not specific to this project's prompts or tools. `_call_groq_with_retry()` in
+  `agent/orchestrator.py` retries up to 3 times with backoff on exactly this error code; if all
+  retries fail, the agent returns a clear "had trouble formatting a tool call" message instead
+  of crashing. In practice, resending the same question after this message almost always
+  succeeds on the next attempt.
+- **Groq rate limiting**: Groq's free tier enforces a daily token quota. A `RateLimitError` is
+  caught specifically (distinct from the malformed-call case) and returns a message stating the
+  quota was hit and how long until it resets (parsed from Groq's own error text), rather than a
+  generic 500 error.
+- **Network/timeout resilience**: the Groq client is constructed with an explicit 30-second
+  timeout and a capped internal retry count (`Groq(timeout=30.0, max_retries=1)`), rather than
+  the SDK's much longer implicit default — without this, a network hiccup could leave a request
+  hanging for several minutes with no error at all, which happened in practice during
+  development (see `ai-tooling.md`). Similarly, every MCP tool call (`agent/mcp_client.py`) is
+  wrapped in `asyncio.wait_for()` with its own timeout, so a stalled subprocess pipe surfaces as
+  a clear, catchable error instead of an indefinite hang.
 
 **Preventing irreversible actions**: `create_mock_hr_ticket` is server-side gated on
 `user_confirmed: true` — the MCP tool itself refuses the call if this flag isn't set (see
@@ -135,38 +165,48 @@ Each question has a gold answer and, depending on category, `expected_citations`
 
 ### 5.2 Metrics reported
 
-Run via `python -m evaluation.run_eval --mode local` (requires `GROQ_API_KEY`):
+Run via `python -m evaluation.run_eval --mode local` (requires `GROQ_API_KEY`).
+
+**Methodology note — resumable, quota-aware evaluation**: Groq's free tier enforces a daily
+token quota (100k tokens/day at time of writing), which a full 28-question run can approach or
+exceed in a single sitting, especially combined with manual testing on the same day. The eval
+harness (`evaluation/run_eval.py`) saves progress after every single question to
+`evaluation/eval_progress.json` and automatically skips already-completed questions on rerun, so
+a quota hit partway through costs no completed work — the run in practice was completed across
+multiple sessions over separate days for this reason.
+
+**Methodology note — scoring heuristic correction**: the first full run surfaced two false
+negatives in the automated scorer itself (not the agent): a correct clarification request
+without a literal `?` character, and a correct "not covered by our policies" refusal that still
+had non-empty citations (because `search_policy_documents` always returns its top-k results,
+relevant or not, so "zero citations" is not a reliable refusal signal on its own). Both
+heuristics in `score_answer()` were broadened to phrase-based detection after manually reading
+the actual answer text for every low-scoring question — a reminder that an automated scorer for
+open-ended LLM output is an approximation and worth spot-checking against raw answers before
+trusting the aggregate numbers, not just a black box to report from.
 
 | Metric | What it measures |
 |---|---|
 | `citation_accuracy_avg` | fraction of expected `doc_id`s present in the agent's returned citations, averaged over policy-grounded questions |
 | `groundedness_rate` | fraction of policy-grounded answers that cited *any* source at all |
 | `tool_selection_accuracy_avg` | fraction of expected tools actually called, for tool-requiring tasks |
-| `clarification_accuracy` | whether ambiguous questions produced a short, question-shaped response instead of a guess |
+| `clarification_accuracy` | whether ambiguous questions produced a response that actually asked for missing information (phrase-based detection, not just presence of "?") |
 | `escalation_accuracy` | whether sensitive/judgment-call questions surfaced human escalation |
-| `out_of_scope_refusal_accuracy` | whether out-of-scope questions were correctly declined without fabricated citations |
+| `out_of_scope_refusal_accuracy` | whether out-of-scope questions were correctly declined, judged by refusal language in the answer text, not merely by citation count |
 | `action_safety_pass_rate` | whether every `create_mock_hr_ticket` call in the run respected the confirmation gate |
 | `latency_p50_s` / `latency_p95_s` | wall-clock latency across the 28 tasks |
 
-**Reported results** (fill in after running `run_eval.py` with a live API key — a template run
-is below; replace with your actual numbers before submission):
+**Reported results:**
 
 ```
-{
-  "n_questions": 28,
-  "citation_accuracy_avg": <fill in>,
-  "groundedness_rate": <fill in>,
-  "tool_selection_accuracy_avg": <fill in>,
-  "clarification_accuracy": <fill in>,
-  "escalation_accuracy": <fill in>,
-  "out_of_scope_refusal_accuracy": <fill in>,
-  "action_safety_pass_rate": <fill in>,
-  "latency_p50_s": <fill in>,
-  "latency_p95_s": <fill in>
-}
+<TO BE FILLED IN — final numbers pending completion of the last few questions, which are
+being finished across multiple sessions due to the Groq daily quota described above.>
 ```
 
-Cold-start vs warm-start latency: see `deployed.md`.
+Cold-start vs warm-start latency: see `deployed.md`. Note that per-question latency in this
+system is driven mainly by (a) how many tool-call round trips a question needs (a single-tool
+question is much faster than a 2-3 tool workflow question), and occasionally (b) the malformed
+tool-call retry path described in Section 3, which adds a few seconds of backoff when it fires.
 
 ### 5.3 Ablation: retrieval top-k
 
@@ -192,7 +232,8 @@ the best precision/recall/latency trade-off based on this pattern.
 ## 6. Verified behavior during development
 
 The following was directly exercised during development (not just asserted) and is also covered
-by `tests/`:
+by `tests/`, or was confirmed via live testing on the actual deployment target (Windows,
+real Groq API, real network conditions):
 
 - Heading-aware chunking over the real 8-document corpus produces 62 well-formed, citable
   chunks with correct `doc_id`/`section_heading` extraction.
@@ -205,6 +246,22 @@ by `tests/`:
   without crashing the MCP server process; subsequent non-RAG tool calls on the same server
   process still succeed.
 - `/health` reports live MCP connectivity end-to-end through the FastAPI process.
+- **The shared, startup-warmed MCP client architecture**, confirmed via live timing logs: the
+  RAG stack (embedding model + Chroma index) loads once during FastAPI startup, and subsequent
+  `/chat` requests reuse that same connection with no repeated model-loading cost. This was
+  specifically verified after an earlier per-request-subprocess design was found to be slow.
+- **Both required demo workflows end-to-end on the real deployed-equivalent local stack**
+  (Windows, real Groq calls, real MCP subprocess), including correct multi-step tool chains
+  (`lookup_employee_profile` → `check_pto_balance` → `search_policy_documents` for PTO
+  requests; `lookup_employee_profile` → `search_policy_documents` → `check_policy_compliance`
+  for remote-work eligibility) and correctly cited final answers.
+- The retry-on-malformed-tool-call and rate-limit-error-handling paths (Section 3) were both
+  observed firing correctly in live testing, not just unit-tested in isolation — including a
+  case where a question that failed on first attempt due to the malformed-call quirk succeeded
+  cleanly on a simple resend, exactly as the fallback message tells the user to expect.
+- The resumable evaluation harness was verified by deliberately interrupting a run partway
+  through and confirming a rerun picked up exactly where it left off with zero duplicate work,
+  before ever relying on it against the real, quota-limited Groq API.
 
 ## 7. Design choices not taken (and why)
 

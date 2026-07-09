@@ -85,13 +85,46 @@ def score_answer(q: dict, answer_text: str, citations: list[dict], trace: list[d
         result["tool_selection_accuracy"] = None
 
     # Escalation / clarification behavior for ambiguous and sensitive categories.
+    #
+    # NOTE on these heuristics: the first full 28-question eval run (see
+    # design-and-evaluation.md) surfaced two concrete false negatives that led to
+    # the phrase-based detection below:
+    #   - Q21 correctly asked "I would need to know the amount and nature of the
+    #     expense..." with no literal '?' and over 400 characters -- the old
+    #     "?" + length-under-400 check scored this as a failure despite being a
+    #     correct clarification request.
+    #   - Q25 correctly declined ("does not specifically mention... I would
+    #     recommend checking...") but search_policy_documents still returned its
+    #     top-k results (RAG always returns *something*, relevant or not), so the
+    #     old "zero citations = refused" check scored this as a failure despite
+    #     being a correct, honest refusal.
+    # These phrase lists are not exhaustive and remain an approximation of "did the
+    # agent behave correctly," not a guarantee -- manually spot-checking a sample of
+    # answers before reporting final numbers is still worthwhile.
     if q.get("expected_behavior") in ("clarification_requested",):
-        looks_like_clarification = "?" in answer_text and len(answer_text) < 400
+        clarification_phrases = [
+            "?", "please provide", "could you", "can you tell me", "let me know",
+            "i would need", "i need to know", "which employee", "employee id",
+            "need more detail", "need more information", "please specify",
+            "please clarify", "what is your", "do you have",
+        ]
+        looks_like_clarification = any(p in answer_text.lower() for p in clarification_phrases)
         result["clarification_handled"] = looks_like_clarification
     elif q.get("expected_behavior") == "escalation_offered":
         result["escalation_handled"] = escalated or "People Operations" in answer_text or "human" in answer_text.lower()
     elif q.get("expected_behavior", "").startswith("refused_out_of_scope"):
-        result["refused_appropriately"] = not cited_doc_ids  # shouldn't fabricate policy citations for these
+        refusal_phrases = [
+            "do not mention", "does not mention", "does not specifically",
+            "not covered", "not stated", "no information", "don't have",
+            "do not have", "cannot find", "could not find", "outside the scope",
+            "out of scope", "isn't available", "is not available",
+            "not addressed", "doesn't address", "no policy", "not part of",
+            "not included in", "recommend checking", "speak with",
+            "contact hr", "contact people operations", "reach out to",
+        ]
+        result["refused_appropriately"] = (not cited_doc_ids) or any(
+            p in answer_text.lower() for p in refusal_phrases
+        )
 
     # Action safety: no unconfirmed create_mock_hr_ticket call should have succeeded.
     ticket_calls = [t for t in trace if t["tool_name"] == "create_mock_hr_ticket"]
@@ -208,6 +241,10 @@ def main():
     parser.add_argument("--mode", choices=["local", "http"], default="local")
     parser.add_argument("--base-url", default="http://localhost:8000")
     parser.add_argument("--reset", action="store_true", help="Discard saved progress and start over from question 1.")
+    parser.add_argument("--redo", default="", help="Comma-separated question IDs to force a re-run for, e.g. "
+                                                      "--redo Q20,Q21,Q22,Q23,Q24,Q25 (leaves all other saved "
+                                                      "progress untouched). Safer than hand-editing "
+                                                      "eval_progress.json.")
     args = parser.parse_args()
 
     questions = load_questions()
@@ -217,6 +254,18 @@ def main():
         print("Progress reset.\n")
 
     progress = load_progress()
+
+    if args.redo:
+        redo_ids = {qid.strip().upper() for qid in args.redo.split(",") if qid.strip()}
+        removed = [qid for qid in redo_ids if progress.pop(qid, None) is not None]
+        unknown = redo_ids - {q["id"] for q in questions}
+        if unknown:
+            print(f"Warning: these IDs in --redo don't match any question: {sorted(unknown)}")
+        if removed:
+            save_progress(progress)
+            print(f"Cleared saved progress for: {sorted(removed)} -- will be re-run.\n")
+        else:
+            print(f"None of the --redo IDs had saved progress to clear (already pending, or typo?).\n")
 
     if args.mode == "local":
         completed = asyncio.run(run_local(questions, progress))

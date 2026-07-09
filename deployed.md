@@ -23,16 +23,26 @@ frontend (`npm run build`), then start `uvicorn app.backend.main:app`.
 
 Render's free tier spins the service down after ~15 minutes of inactivity. On the next request:
 
-- Cold start includes: container boot, loading the `sentence-transformers` embedding model
-  into memory (used by `search_policy_documents` / `check_policy_compliance`), and opening the
-  persisted Chroma collection.
-- **Measured cold-start latency**: `<fill in after first deploy — typically 20-60s on Render
-  free tier for a service with a ~500MB-1GB Python dependency footprint>`.
-- **Measured warm-start latency** (subsequent requests): `<fill in — typically 1-6s depending
-  on how many tool calls a given question requires>`.
+- Cold start includes: container boot, then the MCP server subprocess launching and warming up
+  the RAG stack (loading the `sentence-transformers` embedding model into memory, opening the
+  persisted Chroma collection) **before** the app finishes startup and can serve any request —
+  see `[startup]` logs. This warmup happens once per container start, not per request.
+- **Locally, this warmup step alone was observed taking anywhere from ~6 seconds to over 60
+  seconds** depending on the machine (see `ai-tooling.md` for the investigation) — expect Render's
+  free-tier CPU allocation to land somewhere in a similar range, possibly slower. This is on top
+  of, not instead of, Render's own container cold-boot time.
+- **Measured cold-start latency (Render)**: `<fill in after first deploy — budget for this being
+  potentially 30-90+ seconds combined, given the local warmup timing above; if it's
+  surprisingly fast, update this with the real number>`.
+- **Measured warm-start latency** (subsequent requests, once the container and RAG stack are
+  already warm): `<fill in — typically a few seconds up to ~30-40s depending on how many tool
+  calls a given question requires; see the latency figures in design-and-evaluation.md Section
+  5.2 for local-machine numbers as a reference point>`.
 
-To avoid a cold start affecting the graded demo recording, hit `/health` once a minute or two
-before recording starts.
+To avoid a cold start affecting the graded demo recording, hit `/health` a couple of minutes
+before recording starts, and confirm it returns `"mcp": "ok"` (not just a 200 status) before
+proceeding — an in-progress warmup will still be caught by `/health`'s live MCP check rather
+than reporting falsely healthy.
 
 ## Environment variables configured in Render
 
