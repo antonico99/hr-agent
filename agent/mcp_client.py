@@ -15,6 +15,7 @@ catchable error instead.
 """
 import os
 import sys
+import time
 import asyncio
 from pathlib import Path
 from contextlib import AsyncExitStack
@@ -26,6 +27,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SERVER_SCRIPT = REPO_ROOT / "mcp_server" / "server.py"
 
 MCP_CALL_TIMEOUT_S = 45.0
+# Separate, more generous timeout for the one-time startup handshake, since it has to
+# wait for the subprocess's RAG-stack warmup (embedding model + vector index load) to
+# finish first -- which can legitimately take much longer than a normal tool call,
+# especially on a slow first import (e.g. antivirus-scanned torch DLLs on Windows).
+MCP_STARTUP_TIMEOUT_S = 120.0
 
 
 class MCPTimeoutError(RuntimeError):
@@ -40,6 +46,7 @@ class HRMCPClient:
 
     async def __aenter__(self):
         print("[mcp_client] launching MCP server subprocess...", flush=True)
+        t0 = time.perf_counter()
         self._stack = AsyncExitStack()
         server_params = StdioServerParameters(
             command=sys.executable,
@@ -48,8 +55,15 @@ class HRMCPClient:
         )
         read_stream, write_stream = await self._stack.enter_async_context(stdio_client(server_params))
         self.session = await self._stack.enter_async_context(ClientSession(read_stream, write_stream))
-        await asyncio.wait_for(self.session.initialize(), timeout=MCP_CALL_TIMEOUT_S)
-        print("[mcp_client] MCP session initialized.", flush=True)
+        # This handshake can only complete after the subprocess finishes its RAG-stack
+        # warmup (see mcp_server/server.py) and enters its protocol loop, so timing it
+        # from here indirectly measures warmup duration -- reliably, from the parent
+        # process's own stdout, regardless of how the subprocess's stderr is routed on
+        # a given platform/terminal (which turned out to be uncertain enough on Windows
+        # not to depend on for diagnostics).
+        await asyncio.wait_for(self.session.initialize(), timeout=MCP_STARTUP_TIMEOUT_S)
+        elapsed = time.perf_counter() - t0
+        print(f"[mcp_client] MCP session initialized in {elapsed:.1f}s.", flush=True)
         return self
 
     async def __aexit__(self, exc_type, exc, tb):
