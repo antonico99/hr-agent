@@ -1,7 +1,18 @@
 import React, { useState, useRef, useEffect } from "react";
 import "./App.css";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
+// In single-service production (this app built and served by FastAPI from the
+// same origin -- the normal Render deployment), VITE_API_BASE is not set at
+// build time, so this falls back to "" -- a relative path, meaning fetch calls
+// below resolve against the current page's own origin, which is correct there.
+// Previously this fell back to "http://localhost:8000" unconditionally, which
+// broke the deployed site entirely: the browser tried to reach localhost on the
+// *visitor's own machine* (which doesn't exist) instead of the actual deployed
+// backend, surfacing as a generic "Failed to fetch" with no more specific error.
+// For local dev with the Vite dev server running separately (see README "Option
+// A"), set VITE_API_BASE=http://localhost:8000 explicitly in .env, as already
+// documented in .env.example -- that path does not depend on this fallback.
+const API_BASE = import.meta.env.VITE_API_BASE || "";
 
 function ToolTrace({ trace }) {
   if (!trace || trace.length === 0) return null;

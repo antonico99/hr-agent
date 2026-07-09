@@ -217,9 +217,11 @@ equivalent — supported by the top-k ablation below being fully saturated at 1.
 k, which leaves little room for a runtime-level embedding difference to change outcomes on this
 corpus. The full 28-question run was not repeated after the embedding swap given this, and given
 Groq's daily quota being the binding constraint on how many live-LLM runs were practical before
-the submission deadline. `<Optional: after re-running python -m rag.ingest and python -m
-evaluation.ablation_topk with the new embedding backend, confirm here whether the ablation
-results below still hold, as a free, no-LLM-quota sanity check.>`
+the submission deadline. This was confirmed directly: after switching to the new embedding
+backend, `python -m rag.ingest` (rebuilding the index) and `python -m evaluation.ablation_topk`
+(no LLM calls, no quota cost) were re-run, and produced the same fully-saturated 100% hit rate
+at every tested k (1, 3, 5, 8) as the original backend — real confirmation, not just a
+theoretical expectation, that the embedding swap didn't change retrieval quality on this corpus.
 
 ```
 {
@@ -277,7 +279,7 @@ tool-call retry path described in Section 3, which adds a few seconds of backoff
 ### 5.3 Ablation: retrieval top-k
 
 `evaluation/ablation_topk.py` compares retrieval hit-rate (does the expected `doc_id` appear in
-the top-k results?) across k ∈ {1, 3, 5, 8} on the 20 policy-grounded evaluation questions. This
+the top-k results?) across k ∈ {1, 3, 5, 8} on the 15 policy-grounded evaluation questions. This
 requires no LLM calls (pure retrieval), so it's fast and deterministic given the fixed corpus
 and embedding model.
 
@@ -291,7 +293,7 @@ and embedding model.
 | 8 | 1.0 |
 
 **Interpretation**: retrieval is fully saturated at every tested k on this corpus — the correct
-document appears in the top result even at k=1 for all 20 policy-grounded evaluation questions.
+document appears in the top result even at k=1 for all 15 policy-grounded evaluation questions.
 This is an honest reflection of corpus size and structure, not evidence that k doesn't matter in
 general: with only 62 chunks and clean topical separation between policy documents (PTO
 questions don't semantically overlap with data-security questions, etc.), even the single
