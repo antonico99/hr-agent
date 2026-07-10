@@ -40,7 +40,7 @@ from agent.mcp_client import HRMCPClient
 
 MODEL = os.environ.get("HR_AGENT_MODEL", "llama-3.3-70b-versatile")
 MAX_TOOL_ITERATIONS = 6
-MAX_GROQ_RETRIES = 3
+MAX_GROQ_RETRIES = 5
 GROQ_RETRY_BACKOFF_S = 1.5
 # Without an explicit timeout, the Groq SDK falls back to a very long default
 # (many minutes, plus its own internal retries on top of that), which is why a
