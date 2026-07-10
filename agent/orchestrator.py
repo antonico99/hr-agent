@@ -134,16 +134,32 @@ def _summarize_tool_output(name: str, output_text: str) -> tuple[str, list[dict]
     return summary, citations
 
 
-def _extract_retry_hint(e: "GroqRateLimitError") -> str:
-    """Pull Groq's 'Please try again in Xm Ys' hint out of the error body, if present,
-    so the user gets a concrete wait time instead of a generic message."""
+def _describe_rate_limit(e: "GroqRateLimitError") -> tuple[str, str]:
+    """
+    Parse Groq's rate-limit error message for (a) which limit was actually hit
+    (e.g. "tokens per day (TPD)" vs "tokens per minute (TPM)") and (b) the wait
+    time, so the user-facing message is accurate. Previously this always said
+    "daily token limit" regardless of which limit actually fired -- confusing in
+    practice when a short per-minute burst limit resolved in a few seconds, which
+    reads as contradictory next to the word "daily" (observed directly: a message
+    said "daily token limit... try again in about 7.185s", and retrying seconds
+    later worked, which is impossible for a real daily quota but expected for a
+    per-minute one).
+    """
     import re
     body = getattr(e, "body", None) or {}
     message = body.get("error", {}).get("message", "") if isinstance(body, dict) else str(e)
+
+    if re.search(r"per day|\bTPD\b|\bRPD\b", message, re.IGNORECASE):
+        limit_kind = "daily"
+    elif re.search(r"per minute|\bTPM\b|\bRPM\b", message, re.IGNORECASE):
+        limit_kind = "short-term (per-minute)"
+    else:
+        limit_kind = "temporary"
+
     match = re.search(r"try again in ([0-9a-zA-Z.]+)", message)
-    if match:
-        return f"Please try again in about {match.group(1).strip().rstrip('.')}. "
-    return "Please try again in a few minutes. "
+    wait_hint = f"Please try again in about {match.group(1).strip().rstrip('.')}. " if match else "Please try again shortly. "
+    return limit_kind, wait_hint
 
 
 def _call_groq_with_retry(client: Groq, **kwargs):
@@ -219,9 +235,9 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
             )
             print(f"[orchestrator] iteration {iteration + 1}: Groq responded.", flush=True)
         except GroqRateLimitError as e:
-            wait_hint = _extract_retry_hint(e)
+            limit_kind, wait_hint = _describe_rate_limit(e)
             return AgentResult(
-                final_answer="I've hit Groq's free-tier daily token limit for this HR Assistant. "
+                final_answer=f"I've hit Groq's free-tier {limit_kind} rate limit for this HR Assistant. "
                              f"{wait_hint}This isn't an error in the app -- it's expected on a free "
                              "API tier under heavy testing, and resets automatically.",
                 trace=trace,
