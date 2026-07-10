@@ -222,6 +222,21 @@ output/logs, not anticipated in advance:
     `.github/workflows/ci.yml` referencing a test file (`test_agent_smoke.py`) that doesn't exist
     (corrected to reference the real test files and to accurately describe what they do and don't
     require GROQ_API_KEY for).
+18. **Warmup opened the vector index but didn't actually load the embedding model**. After the
+    OOM fix (item 15), a real deployment's logs showed `[mcp_server] RAG stack ready.` completing
+    quickly during startup, but the ONNX model's ~79MB download then happened *again*, live,
+    during a user's first real chat message (visible as a `tqdm` progress bar in the middle of a
+    `search_policy_documents` tool call), adding roughly 10-15 seconds of unexpected latency to
+    whichever request happened to be first. Root cause: `_warmup_rag()` only called
+    `_get_collection()`, which opens the Chroma collection wrapper -- but `ONNXMiniLM_L6_V2`
+    downloads its model lazily, only on the first actual embedding computation inside
+    `collection.query()`/`collection.add()`, not when the collection object itself is merely
+    opened. Fixed by having warmup perform one real, throwaway query
+    (`search_policy_documents("warmup", top_k=1)`) instead, forcing the real download/load to
+    happen during the background warmup phase. Confirmed directly in a subsequent Render deploy:
+    the download now appears between `warming up RAG stack...` and `RAG stack ready.` as
+    intended, and the first real chat message after that completed in a few seconds with no
+    embedded download delay.
 
 ## Mock data plausibility
 

@@ -24,30 +24,32 @@ frontend (`npm run build`), then start `uvicorn app.backend.main:app`.
 Render's free tier spins the service down after ~15 minutes of inactivity. On the next request:
 
 - Cold start includes: container boot, then the MCP server subprocess launching and warming up
-  the RAG stack (opening the persisted Chroma collection, which lazily initializes its attached
-  ONNX embedding function) **before** the app finishes startup and can serve any request — see
+  the RAG stack (opening the persisted Chroma collection **and performing one real query**,
+  which forces its attached ONNX embedding model to fully download and load — see
+  `ai-tooling.md` item 18) **before** the app finishes startup and can serve any request — see
   `[startup]` logs. This warmup happens once per container start, not per request, and does
   **not** block the app from binding its port / answering `/health` (see the liveness-vs-readiness
-  note in `ai-tooling.md`) — Render's own deploy health check succeeds immediately regardless of
-  warmup duration.
+  note in `ai-tooling.md` item 14) — Render's own deploy health check succeeds immediately
+  regardless of warmup duration.
 - **A real Render deployment initially crash-looped** with "Ran out of memory (used over 512MB)"
   during this warmup step, because the original embedding backend (`sentence-transformers`,
   torch-backed) was too memory-heavy for the free tier's 512MB limit. This was fixed by switching
   to Chroma's built-in `ONNXMiniLM_L6_V2` embedding function (onnxruntime-based, no torch) — see
-  `ai-tooling.md` for the full incident and fix. Locally, this dropped warmup time from up to
-  60+ seconds down to under 1 second in testing; expect Render's free-tier CPU to be slower than
-  a local dev machine but nowhere near the previous torch-based footprint.
-- **Measured cold-start latency (Render)**: ~45s (first chat response after the service woke
-  from a spun-down state / a fresh deploy — includes container boot, MCP subprocess launch, RAG
-  warmup, and the chat request's own Groq round-trip(s)). Note this dropped dramatically from the
-  previous `sentence-transformers`-based backend, where the RAG warmup step alone (a subset of
-  this total) had been observed taking up to 60+ seconds on its own, before even reaching the
-  first real chat request — the fix in item 15 of `ai-tooling.md` is the reason this total number
-  is now this low.
+  `ai-tooling.md` item 15 for the full incident and fix.
+- **Measured RAG-stack warmup time (Render, confirmed via logs)**: ~29 seconds end to end
+  (subprocess launch through the embedding model's real ~79MB download and load completing) —
+  this is the one-time cost paid at container start, not per request. This number reflects the
+  item-18 fix, which moved the model's real load into this warmup window instead of a user's
+  first chat message; before that fix, warmup itself looked fast (~11s) but the actual model load
+  still happened later, live, adding unexpected latency to whichever chat request came first.
+- **Measured cold-start latency, first chat response** (from a spun-down state / a fresh deploy,
+  including the RAG warmup above plus the request's own Groq round-trip(s)): ~45s.
 - **Measured warm-start latency** (subsequent requests, once the container and RAG stack are
-  already warm): ~20s, consistent with the multi-tool-call workflow latencies reported in
-  `design-and-evaluation.md` Section 5.2 (local p50 16.6s / p95 35.8s) — most of this is the
-  agent's own tool-call round trips (Groq + MCP), not infrastructure warmup.
+  already warm): typically single-digit seconds for a one-tool-call question up to ~15-20s for a
+  multi-step workflow question (e.g. the remote-work eligibility demo task, which can involve
+  3-4 tool calls including a follow-up policy lookup for exact wording) — consistent with the
+  latencies reported in `design-and-evaluation.md` Section 5.2 (local p50 16.6s / p95 35.8s).
+  Most of this is the agent's own tool-call round trips (Groq + MCP), not infrastructure warmup.
 
 To avoid a cold start affecting the graded demo recording, hit `/health` a couple of minutes
 before recording starts, and confirm it returns `"mcp": "ok"` (not just a 200 status) before
@@ -63,18 +65,15 @@ than reporting falsely healthy.
 
 ## Known exceptions / issues
 
-**Resolved before final submission**: the first deployment attempt crash-looped repeatedly with
-Render's own event log reporting "Ran out of memory (used over 512MB) while running your code."
-Root cause: the original embedding backend (`sentence-transformers`, which pulls in `torch`) was
-too memory-heavy for Render's free-tier 512MB limit. Fixed by switching to Chroma's built-in
-onnxruntime-based embedding function (`ONNXMiniLM_L6_V2`), which uses the same underlying
-`all-MiniLM-L6-v2` model with a dramatically smaller runtime memory footprint and no `torch`
-dependency at all. See `ai-tooling.md` for the full incident writeup, including how it was
-diagnosed (Render's Events tab, not just the request logs).
+The deployed URL was unreachable or degraded three times before final submission, all resolved
+— see `ai-tooling.md` items 14 (port-binding blocked by startup awaiting RAG warmup, plus a
+related `anyio` cross-task bug), 15 (out-of-memory crash-loop from the `sentence-transformers`
+embedding backend, fixed by switching to `ONNXMiniLM_L6_V2`), and 16 (frontend "Failed to fetch"
+from a hardcoded `localhost` fallback URL). A fourth, non-breaking issue (item 18: warmup opened
+the vector index but didn't actually trigger the embedding model's real load, so it happened
+live during a user's first message instead) was also found and fixed post-deployment.
 
-The deployed URL was unreachable or broken twice before final submission, both resolved — see
-`ai-tooling.md` items 14, 15, and 16 for the port-binding/anyio fix, the OOM/embedding-backend
-fix, and the frontend fetch-URL fix respectively. As of this writing, both required demo
-workflows (PTO request guidance for E1001, remote work eligibility for E1003) have been
-confirmed working end-to-end on the live deployed URL, with correct citations and tool traces
-visible in the UI.
+As of this writing, both required demo workflows (PTO request guidance for E1001, remote work
+eligibility for E1003) have been confirmed working end-to-end on the live deployed URL multiple
+times, across multiple deploys, with correct citations and tool traces visible in the UI, and no
+outstanding known issues.
