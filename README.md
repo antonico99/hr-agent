@@ -11,43 +11,31 @@ Built for the Quantic MSAIE "AI Engineering Techniques and Architectures" projec
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                     Single Render Web Service                       │
-│                                                                       │
-│  ┌────────────────┐      ┌─────────────────────────────────────┐    │
-│  │  React Chat UI  │◄────►│         FastAPI Backend             │    │
-│  │ (built + served │      │  /chat  /health                     │    │
-│  │  as static      │      │                                      │    │
-│  │  files)         │      │  ┌───────────────────────────────┐  │    │
-│  └────────────────┘      │  │     Agent Orchestrator         │  │    │
-│                           │  │  (Groq Llama 3.3 + tool-use loop)      │  │    │
-│                           │  └──────────────┬────────────────┘  │    │
-│                           │                 │ MCP client (stdio) │    │
-│                           │                 ▼                    │    │
-│                           │  ┌───────────────────────────────┐  │    │
-│                           │  │      MCP Server (subprocess)   │  │    │
-│                           │  │  7 tools:                      │  │    │
-│                           │  │   search_policy_documents       │  │    │
-│                           │  │   get_policy_section             │  │    │
-│                           │  │   lookup_employee_profile        │  │    │
-│                           │  │   check_pto_balance               │  │    │
-│                           │  │   lookup_benefits_status           │  │    │
-│                           │  │   create_mock_hr_ticket             │  │    │
-│                           │  │   check_policy_compliance            │  │    │
-│                           │  └──────┬──────────────────┬─────────┘  │    │
-│                           │         │                  │            │    │
-│                           │         ▼                  ▼            │    │
-│                           │  ┌────────────┐   ┌──────────────────┐  │    │
-│                           │  │ RAG index   │   │  Mock JSON data   │  │    │
-│                           │  │ (Chroma +   │   │  (employees, PTO,  │  │    │
-│                           │  │ local       │   │  benefits, tickets) │  │    │
-│                           │  │ embeddings) │   └──────────────────┘  │    │
-│                           │  └────────────┘                          │    │
-│                           └─────────────────────────────────────────┘    │
-│                                          │                                │
-│                                          ▼ (API call)                    │
-│                              Groq API (Llama 3.3 70B)                    │
-└─────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│ Northwind Robotics HR Agent — Single Render Web Service          │
+├──────────────────────────────────────────────────────────────────┤
+│ React Chat UI  (built, served as static files by FastAPI)        │
+│         │  fetch('/chat')                                        │
+│         ▼                                                        │
+│ FastAPI Backend   →  /chat    /health                            │
+│         │                                                        │
+│         ▼                                                        │
+│ Agent Orchestrator  (Groq · Llama 3.3 70B · tool-use loop)       │
+│         │  MCP client (stdio)                                    │
+│         ▼                                                        │
+│ MCP Server (subprocess) — 7 tools, discovered dynamically:       │
+│   search_policy_documents   get_policy_section                   │
+│   lookup_employee_profile   check_pto_balance                    │
+│   lookup_benefits_status    create_mock_hr_ticket                │
+│   check_policy_compliance                                        │
+│         │                              │                         │
+│         ▼                              ▼                         │
+│   RAG index                      Mock JSON data                  │
+│   (Chroma + ONNX                 (employees, PTO,                │
+│    embeddings, 14 docs)           benefits, tickets)             │
+├──────────────────────────────────────────────────────────────────┤
+│ Agent Orchestrator  ──API call──▶  Groq API (Llama 3.3 70B)      │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
 See `design-and-evaluation.md` for the full design rationale.
