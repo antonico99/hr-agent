@@ -43,9 +43,11 @@ jobs:
 
       - name: Run unit + smoke tests
         env:
-          # Tests that don't require a live LLM call run without this; tests that
-          # do require GROQ_API_KEY are skipped automatically if it's unset
-          # (see tests/test_agent_smoke.py), so CI stays free-tier/zero-cost.
+          # None of the current tests (tests/test_tools_and_ingest.py,
+          # tests/test_mcp_smoke.py) call the Groq API directly -- they test chunking,
+          # MCP tool dispatch logic, and the real MCP stdio protocol round-trip, all of
+          # which are free and require no API key. GROQ_API_KEY is still passed through
+          # here so it's available if a future test exercises the live agent loop.
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: pytest tests/ -v
 

@@ -35,3 +35,25 @@ Use of external AI tools (chatbots, code assistants, generative AI) with Interna
 ## 7. Enforcement
 
 Violations of this policy may result in disciplinary action up to and including termination, depending on severity, and in cases involving Restricted data exposure, may be escalated to Legal and, where required by law, to the Swiss Federal Data Protection and Information Commissioner (FDPIC).
+
+## 8. Email, Messaging, and File Sharing
+
+Company email and the approved internal messaging platform are the default channels for Internal-tier business communication. Restricted-tier data must never be sent via personal email accounts, personal messaging apps, or unencrypted file transfer services. File sharing with external parties (customers, vendors, candidates) must use the Company's approved secure file-sharing platform, which applies access expiration and download logging automatically; ad hoc sharing via personal cloud storage links is not permitted for anything above Public-tier data.
+
+## 9. Physical Security
+
+Company-managed devices must be locked (screen-locked or fully powered off) whenever unattended, including in the office. Restricted-tier documents in physical form (printed materials, whiteboards with proprietary designs) must not be left visible in shared or client-facing spaces and should be securely disposed of (shredded, not simply discarded) once no longer needed. Visitors to Company offices must be escorted at all times in areas where Restricted-tier work is visibly in progress (e.g., hardware labs).
+
+## 10. Third-Party and Vendor Access
+
+External vendors or contractors requiring access to Internal-tier systems must have a signed data processing agreement or non-disclosure agreement on file with Legal before access is provisioned, and access is scoped to the minimum necessary for the engagement ("least privilege"). Vendor access to Restricted-tier systems requires additional IT Security review and is time-limited by default, requiring explicit renewal rather than remaining open-ended. IT Security conducts periodic access reviews to identify and revoke vendor accounts that are no longer active or necessary.
+
+## 11. Frequently Asked Questions
+
+**Can I use a personal password manager for Company account passwords?** The Company provides an approved password manager for all employees; using a personal, unmanaged password manager for Company credentials is discouraged because it falls outside Company visibility in the event of an incident, though it is not strictly prohibited for non-Restricted accounts. Restricted-tier account credentials must use the Company-provided password manager.
+
+**I accidentally sent an Internal-tier document to the wrong external recipient — what should I do?** This is a reportable incident under Section 5. Report it to security@northwindrobotics.example within 24 hours even if you believe the recipient has since deleted it; IT Security will advise on next steps, which may include requesting deletion confirmation from the recipient.
+
+**Does the Restricted-tier VPN and location requirement in Section 2 apply to viewing data on a Company phone?** Yes, the same access rules apply regardless of device type; a Company-managed phone accessing Restricted-tier systems must still connect via VPN from an approved location.
+
+**Are AI coding assistants covered under Section 6?** Yes, any AI tool that processes Company code or data — including AI-assisted IDEs and code review tools — falls under the same approved-vendor and data processing agreement requirement as chatbots and other generative AI tools.

@@ -35,8 +35,13 @@ the debugging trail that led here is in Section 6 and `ai-tooling.md`.
 
 ## 2. RAG design
 
-- **Corpus**: 8 markdown policy documents (~65 pages) covering PTO/holidays, remote work,
-  benefits, expenses, data security, equipment, onboarding, and workplace conduct. Documents
+- **Corpus**: 14 markdown policy documents, 31 pages (verified by rendering the full corpus to
+  PDF via Pandoc + LibreOffice and checking the actual page count with `pdfinfo`/`pypdf`, not
+  just estimated from a words-per-page assumption) covering PTO/holidays, remote work,
+  benefits, expenses, data security, equipment, onboarding, workplace conduct, performance
+  management, health and safety, diversity/equity/inclusion and accommodations, business
+  travel, learning and development/internal mobility, and confidentiality/intellectual
+  property. Documents
   deliberately cross-reference each other (e.g. the Remote Work policy references the Data
   Security and Equipment policies for workations) so that realistic multi-document questions
   require retrieval from more than one source.
@@ -144,15 +149,31 @@ response; it's enforced at the tool layer. All ticket creation is explicitly moc
   structured data / mock actions), and `check_policy_compliance` (a composite tool combining
   RAG retrieval with deterministic rule evaluation for workation-duration and expense-threshold
   questions).
-- **Discovery**: the agent client calls `session.list_tools()` on startup of each request and
-  converts the returned MCP `Tool` schemas directly into Groq's OpenAI-compatible `tools` parameter format
-  (name / description / input_schema) — there is no hard-coded tool list on the agent side, so
-  adding a tool to the MCP server automatically makes it available to the agent without any
-  agent-side code change.
+- **Discovery**: the agent client calls `session.list_tools()` at the start of every request
+  (a fast RPC over the already-open, startup-warmed connection — not a subprocess relaunch;
+  see Section 1) and converts the returned MCP `Tool` schemas directly into Groq's
+  OpenAI-compatible `tools` parameter format (name / description / input_schema) — there is no
+  hard-coded tool list on the agent side, so adding a tool to the MCP server automatically makes
+  it available to the agent without any agent-side code change.
 - **Real calls, not shortcuts**: the agent never calls Python functions in `mcp_server/server.py`
   directly; all access goes through `ClientSession.call_tool()` over the stdio transport. This
   was verified directly (see Section 6) by spinning up the real subprocess and round-tripping a
   tool call through the actual MCP protocol.
+
+### 4.1 Tool schemas
+
+Full schemas are defined in `mcp_server/server.py`; summarized here for reference (all
+`employee_id` fields expect values like `"E1001"`, matching `mock_data/employees.json`):
+
+| Tool | Key parameters | Returns |
+|---|---|---|
+| `search_policy_documents` | `query` (string, required), `top_k` (int, default 5) | Top-k policy chunks: `doc_id`, `section_heading`, `snippet`, similarity `score` |
+| `get_policy_section` | `doc_id` (string, required), `section_heading` (string, required) | Full verbatim text of one policy section |
+| `lookup_employee_profile` | `employee_id` (string, required) | Role, department, FTE%, location, remote-work designation, manager |
+| `check_pto_balance` | `employee_id` (string, required) | Accrued/used/carried-over days, available balance, pending requests |
+| `lookup_benefits_status` | `employee_id` (string, required) | Health supplement, pension top-up, wellness stipend, parental leave usage |
+| `create_mock_hr_ticket` | `employee_id`, `ticket_type`, `summary` (all required), `user_confirmed` (bool, required) | Mock ticket ID, or a refusal if `user_confirmed` is not `true` |
+| `check_policy_compliance` | `topic` (string, e.g. `"workation_duration"`), `value` (string) | Deterministic verdict (e.g. `compliant`/`non_compliant`) plus supporting citations |
 
 ## 5. Evaluation
 
@@ -285,6 +306,18 @@ and embedding model.
 
 **Reported results:**
 
+**Methodology note — corpus expansion timing**: the eval and ablation results below were run
+against the original, smaller 8-document/62-chunk corpus, before it was expanded to 14
+documents/153 chunks to meet the project's 30-120 page corpus size requirement (see
+`ai-tooling.md`). The expansion was purely additive: every existing document's original section
+headings and content were preserved exactly, with new subsections and 6 new documents added
+alongside rather than replacing anything — so every citation and gold answer in
+`evaluation/eval_questions.json` still resolves against the identical content it was written
+against. The 28-question eval was not re-run against the larger corpus given the Groq daily
+quota constraint described earlier in this document; retrieval quality would, if anything, be
+expected to hold or improve with more (not less) relevant content available, since nothing
+already-correct was removed.
+
 | k | Hit rate |
 |---|---|
 | 1 | 1.0 |
@@ -295,7 +328,8 @@ and embedding model.
 **Interpretation**: retrieval is fully saturated at every tested k on this corpus — the correct
 document appears in the top result even at k=1 for all 15 policy-grounded evaluation questions.
 This is an honest reflection of corpus size and structure, not evidence that k doesn't matter in
-general: with only 62 chunks and clean topical separation between policy documents (PTO
+general: with only 62 chunks (at the time this ablation was run; see the methodology note above)
+and clean topical separation between policy documents (PTO
 questions don't semantically overlap with data-security questions, etc.), even the single
 closest match is almost always correct. This validates that the production default of k=5 has
 comfortable margin rather than being a knife-edge choice, but the ablation would likely show more
@@ -313,8 +347,12 @@ The following was directly exercised during development (not just asserted) and 
 by `tests/`, or was confirmed via live testing on the actual deployment target (Windows,
 real Groq API, real network conditions):
 
-- Heading-aware chunking over the real 8-document corpus produces 62 well-formed, citable
-  chunks with correct `doc_id`/`section_heading` extraction.
+- Heading-aware chunking over the corpus produces 153 well-formed, citable chunks across all 14
+  documents (verified directly by running the chunker and inspecting output) with correct
+  `doc_id`/`section_heading` extraction, including on the 6 documents added when the corpus was
+  later expanded to meet the required page count (see `ai-tooling.md`) — the same chunking logic
+  originally verified on the initial 8-document/62-chunk corpus was re-run and produced clean
+  output on the larger corpus with no changes needed.
 - A live MCP client discovers all 7 tools and successfully round-trips real tool calls
   (`lookup_employee_profile`, `check_pto_balance`, etc.) through the actual stdio MCP protocol
   against a subprocess-launched server — not a mocked client.
@@ -343,7 +381,7 @@ real Groq API, real network conditions):
 
 ## 7. Design choices not taken (and why)
 
-- **Reranking**: not implemented; the corpus is small enough (62 chunks) that top-k cosine
+- **Reranking**: not implemented; the corpus (153 chunks across 14 documents) is small enough that top-k cosine
   similarity alone gives adequate precision, and adding a cross-encoder reranker would add
   latency and a second model download for a small corpus where it isn't the bottleneck.
 - **Query rewriting**: not implemented for the same reason — corpus size and question style

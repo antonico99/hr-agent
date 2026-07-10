@@ -28,3 +28,25 @@ Swiss-based employees are subject to a standard 3-month probationary period unle
 ## 6. Manager Checklist Summary
 
 Managers are responsible for: scheduling the Day One welcome meeting, assigning an onboarding buddy, setting 30/60/90-day goals in the HR system, and confirming with IT that equipment arrived and access was provisioned correctly. Any onboarding step that cannot be completed on schedule (e.g., delayed work permit, equipment shipping delay) should be logged as an HR case for tracking.
+
+## 7. Work Permit and Immigration Support
+
+For non-Swiss/EU/EFTA nationals, People Operations initiates the work permit application process as soon as the signed contract is received, working with the Company's immigration counsel where needed. Employees should not resign from a current position or relocate until formal permit approval is confirmed in writing, since processing times vary significantly by canton and nationality and are outside the Company's direct control. If a start date needs to be delayed due to permit processing, People Operations will communicate this to the hiring manager as early as possible so that team planning can be adjusted. Costs directly associated with the initial work permit application are covered by the Company; renewal costs for permits tied to continued employment are also Company-covered, while costs associated with a change in personal circumstances (e.g., a dependent's separate visa application) are the employee's responsibility unless otherwise agreed in the offer.
+
+## 8. Remote and International New Hires
+
+New hires who will work fully remotely from another country from their start date (as distinct from an existing employee later requesting remote work under POL-002) follow a modified onboarding process: the Day One welcome meeting and IT security briefing (Section 2) are conducted via video call, equipment is shipped per the timeline in the Equipment Policy (POL-006 Sec. 10), and the onboarding buddy is specifically selected to be available across the new hire's working hours to support asynchronous collaboration during the critical first weeks.
+
+## 9. 30/60/90-Day Check-Ins
+
+Beyond the Day One expectations-setting meeting (Section 2), managers are expected to hold structured check-in conversations at the 30, 60, and 90-day marks, documented briefly in the HR system. These check-ins cover role clarity, early wins or blockers, and any adjustments needed to the initial 30/60/90-day goals. The 90-day check-in also serves as an informal readiness signal ahead of the end of the probationary period described in Section 5, though it is not itself a formal performance review.
+
+## 10. Frequently Asked Questions
+
+**Can a new hire take PTO during their first month?** Yes; as noted in the PTO and Holidays Policy (POL-001 Sec. 12), PTO can be requested from day one, though new employees are encouraged to build up some balance before taking extended leave, and any early PTO request should be discussed with the manager as part of Day One or first-week planning.
+
+**What happens if IT cannot provision accounts by the 2-business-day deadline in Section 1?** This should be logged as an HR case per Section 6; where account provisioning is delayed, IT Operations will provide the new hire with an alternative device or temporary access arrangement so the Day One schedule can still largely proceed.
+
+**Does the onboarding buddy (Section 3) have any formal authority or responsibility, such as approving PTO?** No, the onboarding buddy is a peer support role for social integration and day-to-day questions; formal approvals (PTO, expenses, etc.) remain with the employee's manager as described in the relevant policies.
+
+**Is the probationary period (Section 5) the same length for part-time employees?** Yes, the standard 3-month probationary period applies regardless of FTE percentage, unless the individual employment contract specifies otherwise.

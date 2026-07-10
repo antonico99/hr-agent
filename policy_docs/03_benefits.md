@@ -42,3 +42,25 @@ Employees experiencing a qualifying life event (marriage, birth/adoption of a ch
 ## 7. Escalation
 
 Questions about individual benefits elections, eligibility disputes, or enrollment errors that cannot be resolved via self-service should be escalated to People Operations as a case rather than answered definitively by automated tools, since eligibility can depend on contract details not reflected in standard records.
+
+## 8. Adoption and Foster Care Support
+
+Employees who adopt a child or become a long-term foster parent are eligible for the same parental leave allowances described in Section 5 (18 weeks for the primary caregiver, 4 weeks for the secondary caregiver), calculated from the date the child joins the employee's household rather than a birth date. In addition, the Company reimburses up to CHF 3,000 in documented adoption-related agency or legal fees per adoption, available to employees meeting the same eligibility table in Section 1 as applies to the Health Supplement.
+
+## 9. Life and Disability Insurance
+
+Beyond the statutory BVG pension coverage described in Section 3, eligible employees (using the same eligibility table in Section 1) are automatically enrolled in a supplementary group life insurance policy providing a lump-sum benefit of 2x annual base salary to designated beneficiaries in the event of death, and a long-term disability policy providing 60% of base salary continuation after a 90-day waiting period, coordinated with Swiss disability insurance (IV) benefits so that combined payments do not exceed 90% of prior earnings. Enrollment is automatic upon meeting eligibility and requires no employee action beyond designating a beneficiary through the HR system.
+
+## 10. Professional Development and Education Reimbursement
+
+Eligible employees (per the Section 1 table) may request reimbursement of up to CHF 2,000 per calendar year toward job-related professional development, including external certifications, conference attendance, or part-time further education directly relevant to their role. Requests require manager pre-approval before the expense is incurred and are processed through the expense system referencing this policy. Reimbursement for degree programs (e.g., a part-time Master's degree) is capped at CHF 5,000 per calendar year and requires additional director approval given the higher cost, and may be subject to a repayment agreement if the employee leaves the Company within 12 months of completing the program.
+
+## 11. Frequently Asked Questions
+
+**If I am on unpaid leave (see PTO and Holidays Policy, POL-001 Sec. 11), do my benefits continue?** Health supplement contributions pause by default during unpaid leave unless the employee elects to continue paying the full premium themselves; pension top-up and wellness stipend accrual also pause. Benefits resume automatically upon return to active status.
+
+**Can I use the wellness stipend for a family member's gym membership?** No, the wellness stipend in Section 4 covers the employee's own wellness expenses only.
+
+**What happens to my supplementary life insurance coverage (Section 9) if I move from full-time to a lower FTE percentage that no longer meets the eligibility threshold?** Coverage ends at the end of the month in which the FTE change takes effect; the employee is notified in advance and may be offered the option to convert to an individual policy at their own cost, subject to the insurer's terms.
+
+**Is the professional development reimbursement (Section 10) available during my probationary period?** Yes, there is no minimum tenure requirement, though manager pre-approval is still required and managers may reasonably ask a very new employee to wait until after probation to ensure role fit before committing Company funds to external training.

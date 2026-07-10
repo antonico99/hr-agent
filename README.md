@@ -55,7 +55,7 @@ See `design-and-evaluation.md` for the full design rationale.
 ## Repository layout
 
 ```
-policy_docs/        8 markdown policy documents (~60 pages), the RAG corpus
+policy_docs/        14 markdown policy documents (31 pages, verified via LibreOffice/pdfinfo rendering), the RAG corpus
 mock_data/           synthetic employee, PTO, benefits, and ticket JSON data
 rag/                  ingestion (chunking + embedding + Chroma indexing) and retrieval
 mcp_server/           MCP server exposing the 7 HR tools over stdio

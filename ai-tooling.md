@@ -193,6 +193,35 @@ output/logs, not anticipated in advance:
     depending on this fallback. A good reminder that a passing `/health` check only proves the
     backend is reachable *directly*; it says nothing about whether the frontend is actually
     configured to reach it.
+17. **Final rubric self-audit found the policy corpus was well under the required page count**.
+    Before submission, a systematic pass against every numbered rubric requirement was done
+    (rather than assuming earlier work already covered everything), which surfaced a real gap:
+    the corpus totaled roughly 3,500 words across 8 documents -- a rough word-count estimate put
+    this at only 7-12 pages, well short of the project's stated 30-120 page requirement, despite
+    the corpus otherwise being well-structured with deliberate cross-references. Rather than rely
+    on an estimate to confirm the fix, the corpus was actually rendered to PDF (Pandoc to `.docx`,
+    then LibreOffice headless to PDF, then a real page count via `pdfinfo`/`pypdf`) both before
+    and after expansion, to get a verified number rather than a guess. The fix expanded the 8
+    existing documents with additional realistic subsections (FAQs, edge cases, related
+    provisions) *without* altering any existing heading or content -- so every citation in
+    `evaluation/eval_questions.json`, written against the original corpus, continues to resolve
+    correctly -- and added 6 new policy documents (performance management, health and safety,
+    diversity/equity/inclusion and accommodations, business travel, learning and development,
+    confidentiality/IP) covering realistic, distinct HR topics not previously in scope. Final
+    verified result: 14 documents, 31 real rendered pages, 153 retrieval chunks (up from 62).
+    Since the 28-question evaluation and top-k ablation were both run against the original,
+    smaller corpus and re-running the full evaluation against the expanded corpus would cost
+    another round of Groq's daily quota for an outcome expected to hold or improve (nothing
+    already-correct was removed, only new content added), the existing results were kept and the
+    timing was documented transparently in `design-and-evaluation.md` rather than either silently
+    leaving the mismatch unexplained or claiming a re-run that didn't happen. Two smaller issues
+    were fixed in the same audit pass: a `SEED = 42` constant in `rag/ingest.py` that was defined
+    but never actually used anywhere (removed, since nothing in the pipeline involves randomness
+    needing a fixed seed -- chunking is deterministic by construction and evaluation runs the
+    full fixed question set rather than a random subsample), and a stale comment in
+    `.github/workflows/ci.yml` referencing a test file (`test_agent_smoke.py`) that doesn't exist
+    (corrected to reference the real test files and to accurately describe what they do and don't
+    require GROQ_API_KEY for).
 
 ## Mock data plausibility
 

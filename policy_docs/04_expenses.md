@@ -36,3 +36,25 @@ Expenses under CHF 200 are auto-approved upon manager sign-off in the expense sy
 ## 7. Corporate Card vs. Reimbursement
 
 Employees issued a corporate card should use it for all eligible business expenses where possible. Personal card reimbursement is permitted when a corporate card is unavailable or not accepted, subject to the same limits and documentation requirements above.
+
+## 8. Currency and Exchange Rates
+
+Expenses incurred in a currency other than Swiss francs are converted using the exchange rate in effect on the date the expense was incurred, as sourced automatically by the expense system from a recognized financial data provider. Employees do not need to manually calculate conversions; the expense system handles this at submission time. Significant, sustained currency fluctuations affecting an employee's ability to be made whole (e.g., for a long business trip spanning a period of unusual volatility) may be raised with Finance for case-by-case review.
+
+## 9. Client and Business Gifts
+
+Gifts to clients, partners, or external contacts are reimbursable up to CHF 100 per recipient per calendar year, and must be modest, professional in nature, and compliant with the recipient organization's own gift policy where known. Gifts exceeding CHF 100, or any cash-equivalent gifts (e.g., gift cards above CHF 50), require director pre-approval and must be logged with the recipient's name, organization, and business justification, consistent with the Company's obligations under anti-bribery and corruption regulations. Gifts to government officials or public sector employees are subject to stricter limits and always require Legal review before being offered, regardless of value.
+
+## 10. Relocation Expenses
+
+Employees relocating internationally for a confirmed role at the Company (as distinct from a workation under the Remote Work Policy, POL-002) may be eligible for a relocation package negotiated as part of their offer, which is documented in the employee's individual contract rather than this general policy. Where a relocation package includes a Company-paid moving allowance, related expenses (shipping, temporary housing, visa/immigration fees) should be submitted through the expense system referencing the relocation agreement, and are exempt from the standard 90-day submission window in Section 1 for up to 6 months following the relocation date, given the extended timelines often involved in international moves.
+
+## 11. Frequently Asked Questions
+
+**Can I expense a co-working space day pass while traveling?** Yes, this is treated as a travel-related expense under Section 2 and does not require special pre-approval if under CHF 200, consistent with the general approval workflow in Section 6.
+
+**What if I lose a receipt for a small expense?** For expenses under CHF 50, a brief written explanation in the expense system in place of a receipt is generally accepted at manager discretion. For larger amounts, a bank or card statement showing the transaction may be accepted as a substitute, subject to Finance review.
+
+**Are visa fees for a business trip reimbursable?** Yes, visa and travel document fees required specifically for an approved business trip are reimbursable under Section 2, distinct from the immigration/relocation costs described in Section 10, which apply to permanent relocations rather than trips.
+
+**Who do I contact if my expense report is rejected and I don't understand why?** Expense system notifications include the reviewer's name and a brief reason; for further detail, reach out to Finance directly, referencing the expense report ID.

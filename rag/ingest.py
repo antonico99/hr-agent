@@ -31,7 +31,11 @@ from typing import List
 # so pure parsing/chunking functions (used directly by unit tests and reused by
 # other tooling) remain importable without the full RAG stack installed.
 
-SEED = 42
+# NOTE: no random seed is defined here because nothing in this pipeline uses randomness --
+# chunking is deterministic by construction (pure text splitting on headings/word-count
+# windows, not sampling), and evaluation runs the full fixed question set rather than a
+# random subsample. An earlier version of this file defined an unused SEED constant that
+# implied seeded randomness where none actually exists; removed for accuracy.
 POLICY_DIR = Path(__file__).resolve().parent.parent / "policy_docs"
 CHROMA_DIR = Path(__file__).resolve().parent.parent / ".chroma_store"
 COLLECTION_NAME = "hr_policy_chunks"
