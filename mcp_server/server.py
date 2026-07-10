@@ -260,11 +260,22 @@ def _dispatch(name: str, args: dict) -> dict:
 
 def _warmup_rag():
     """
-    Open the Chroma collection (which lazily loads its attached ONNX embedding
-    function on first real use) now, at MCP server startup, rather than lazily on
-    the first search_policy_documents/get_policy_section call. This keeps the
-    "expensive first call" cost out of any user-facing chat request. This step is
-    now much lighter than it originally was: an earlier version used
+    Open the Chroma collection AND perform one trivial real query at MCP server
+    startup, rather than lazily on the first real search_policy_documents call.
+    This keeps the "expensive first call" cost out of any user-facing chat request.
+
+    Just opening the collection (_get_collection()) is NOT sufficient warmup on
+    its own: the attached ONNXMiniLM_L6_V2 embedding function downloads its model
+    lazily, only on the first actual embedding computation inside collection.query()
+    /collection.add() -- not when the collection object itself is merely opened.
+    This was caught in a real Render deployment: warmup logs showed "RAG stack
+    ready" completing quickly, but the model then downloaded live (~12s, visible as
+    a tqdm progress bar in the logs) during a user's first real chat message,
+    adding unexpected latency to that request instead of happening during startup
+    as intended. Running one throwaway query here forces the real download/load to
+    happen during warmup instead.
+
+    This step is much lighter than it originally was: an earlier version used
     sentence-transformers (torch-backed), whose memory footprint caused repeated
     out-of-memory crashes on Render's free tier in practice -- see ai-tooling.md.
     The current onnxruntime-based embedding function is dramatically lighter. All
@@ -273,8 +284,8 @@ def _warmup_rag():
     """
     print("[mcp_server] warming up RAG stack (embedding model + vector index)...", file=sys.stderr, flush=True)
     try:
-        from rag.retrieve import _get_collection
-        _get_collection()
+        from rag.retrieve import search_policy_documents
+        search_policy_documents("warmup", top_k=1)
         print("[mcp_server] RAG stack ready.", file=sys.stderr, flush=True)
     except Exception as e:
         print(f"[mcp_server] RAG warmup failed ({e}); RAG-backed tools will error until this is resolved "
