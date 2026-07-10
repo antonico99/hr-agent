@@ -237,6 +237,26 @@ output/logs, not anticipated in advance:
     the download now appears between `warming up RAG stack...` and `RAG stack ready.` as
     intended, and the first real chat message after that completed in a few seconds with no
     embedded download delay.
+19. **Intermittent 502s traced to a blocked event loop, not a crash**. Render's Events tab showed
+    occasional "Instance failed: HTTP health check failed (timed out after 5 seconds)" entries
+    that self-recovered seconds later ("Service recovered") -- a different pattern from the OOM
+    crash-loop in item 15 (no memory error reported, and the instance came back on its own without
+    a restart). Root cause: `mcp_server/server.py`'s `call_tool()` handler is `async`, but called
+    `_dispatch()` -- a plain synchronous function that, for RAG tools, runs a CPU-bound embedding
+    computation and Chroma query -- directly, with no thread offload. Calling blocking synchronous
+    code directly inside an `async def` blocks that process's single event loop for the entire
+    call, during which it cannot service *any* other concurrent request on the same MCP session,
+    including the app's own health-check liveness probe (a normally-fast `list_tools()` call).
+    Render's health check has only a 5-second timeout, so a RAG tool call happening to be in
+    flight exactly when a health-check probe arrived could push that probe over the timeout even
+    though the app itself was working correctly. Fixed with `asyncio.to_thread()` around the
+    `_dispatch()` call, moving the blocking work to a separate thread so the event loop stays free
+    to handle concurrent requests. Verified directly with a minimal synthetic reproduction (not
+    just reasoned about): a "fast" concurrent coroutine's own work took roughly 2x as long to
+    complete when stacked behind a blocking synchronous call made directly, versus running at
+    its normal speed when the same blocking call was wrapped in `asyncio.to_thread()` instead --
+    confirming the mechanism before trusting the fix.
+
 
 ## Mock data plausibility
 

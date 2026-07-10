@@ -18,6 +18,7 @@ Run standalone for manual testing:  python -m mcp.server
 """
 import json
 import sys
+import asyncio
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -157,7 +158,20 @@ async def list_tools() -> list[Tool]:
 
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
-    result = _dispatch(name, arguments)
+    # _dispatch() is a plain synchronous function, and for RAG tools it runs a
+    # CPU-bound embedding computation + Chroma query that can take several
+    # seconds. Calling it directly here would block this process's single
+    # asyncio event loop for that entire duration -- during which it cannot
+    # respond to ANY other concurrent request on this same MCP session,
+    # including the app's own health-check liveness probe (a fast list_tools()
+    # call). This was diagnosed from a real Render deployment: Render's health
+    # check (5s timeout) intermittently failed and briefly took the instance
+    # down with a 502, self-recovering seconds later -- exactly the pattern
+    # expected if a concurrent chat request's RAG tool call was blocking the
+    # event loop right when a health check probe arrived. Running the
+    # synchronous dispatch in a thread via asyncio.to_thread() keeps the event
+    # loop free to handle other requests concurrently.
+    result = await asyncio.to_thread(_dispatch, name, arguments)
     return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
 
@@ -299,5 +313,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    import asyncio
     asyncio.run(main())

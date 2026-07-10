@@ -65,13 +65,15 @@ than reporting falsely healthy.
 
 ## Known exceptions / issues
 
-The deployed URL was unreachable or degraded three times before final submission, all resolved
+The deployed URL was unreachable or degraded four times before final submission, all resolved
 — see `ai-tooling.md` items 14 (port-binding blocked by startup awaiting RAG warmup, plus a
 related `anyio` cross-task bug), 15 (out-of-memory crash-loop from the `sentence-transformers`
-embedding backend, fixed by switching to `ONNXMiniLM_L6_V2`), and 16 (frontend "Failed to fetch"
-from a hardcoded `localhost` fallback URL). A fourth, non-breaking issue (item 18: warmup opened
-the vector index but didn't actually trigger the embedding model's real load, so it happened
-live during a user's first message instead) was also found and fixed post-deployment.
+embedding backend, fixed by switching to `ONNXMiniLM_L6_V2`), 16 (frontend "Failed to fetch"
+from a hardcoded `localhost` fallback URL), and 19 (intermittent health-check-timeout 502s
+caused by a blocking synchronous RAG call inside the async MCP tool handler, fixed with
+`asyncio.to_thread()`). A fifth, non-breaking issue (item 18: warmup opened the vector index but
+didn't actually trigger the embedding model's real load, so it happened live during a user's
+first message instead) was also found and fixed post-deployment.
 
 As of this writing, both required demo workflows (PTO request guidance for E1001, remote work
 eligibility for E1003) have been confirmed working end-to-end on the live deployed URL multiple
