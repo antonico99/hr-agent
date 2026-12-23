@@ -1,0 +1,14 @@
+# Direct dependencies. After editing, regenerate the full lock file:
+#   uv pip compile requirements.in --universal --python-version 3.12 -o requirements.txt
+groq==1.7.0
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+chromadb==1.5.9
+pydantic==2.14.4
+python-dotenv==1.2.4
+httpx==0.29.0
+mcp==1.30.0  # 2.x removed the Server.list_tools decorator API used in mcp_server/server.py
+pytest==9.2.0
+pytest-asyncio==1.5.0
+numpy==2.5.5
+tokenizers==0.23.3  # chromadb 1.5.9 breaks with 1.0 (Tokenizer.enable_truncation was removed)

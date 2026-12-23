@@ -260,7 +260,7 @@ output/logs, not anticipated in advance:
 20. **The model was retired and an unpinned dependency broke fresh installs** (December 2026).
     Groq shut down `llama-3.3-70b-versatile` on August 16, 2026, and `mcp>=1.1.2` started
     resolving to 2.x, which removed the decorator API the MCP server uses. Fixed by moving to
-    `openai/gpt-oss-120b`, pinning every direct dependency, and returning a clear message when
+    `openai/gpt-oss-120b`, locking all dependencies (direct and indirect), and returning a clear message when
     the configured model no longer exists. Two agent-loop tests with a stand-in client were added.
 
 ## Mock data plausibility
