@@ -23,8 +23,10 @@ developer tier (rate-limited, not credit-limited) with reliable OpenAI-style
 function calling, which keeps this project zero-cost to run end-to-end. The model is
 configurable through HR_AGENT_MODEL.
 """
+import asyncio
 import os
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -44,6 +46,9 @@ MODEL = os.environ.get("HR_AGENT_MODEL", "openai/gpt-oss-120b")
 MAX_TOOL_ITERATIONS = 6
 MAX_GROQ_RETRIES = 5
 GROQ_RETRY_BACKOFF_S = 1.5
+# Per-minute limits clear within seconds, so wait them out instead of failing the request.
+MAX_RATE_LIMIT_WAITS = 3
+MAX_RATE_LIMIT_WAIT_S = 60.0
 # Without an explicit timeout, the Groq SDK falls back to a very long default
 # (many minutes, plus its own internal retries on top of that), which is why a
 # network hiccup could previously make a chat request hang silently for several
@@ -174,7 +179,6 @@ def _describe_rate_limit(e: "GroqRateLimitError") -> tuple[str, str]:
     later worked, which is impossible for a real daily quota but expected for a
     per-minute one).
     """
-    import re
     body = getattr(e, "body", None) or {}
     message = body.get("error", {}).get("message", "") if isinstance(body, dict) else str(e)
 
@@ -190,6 +194,19 @@ def _describe_rate_limit(e: "GroqRateLimitError") -> tuple[str, str]:
     return limit_kind, wait_hint
 
 
+def _short_wait_seconds(e: "GroqRateLimitError") -> float | None:
+    """Seconds to wait before retrying, or None if the limit is daily or the wait is unknown or long."""
+    limit_kind, wait_hint = _describe_rate_limit(e)
+    if limit_kind == "daily":
+        return None
+    units = {"ms": 0.001, "s": 1, "m": 60, "h": 3600}
+    parts = re.findall(r"([0-9.]+)(ms|h|m|s)", wait_hint)
+    if not parts:
+        return None
+    seconds = sum(float(n) * units[u] for n, u in parts) + 0.5
+    return seconds if seconds <= MAX_RATE_LIMIT_WAIT_S else None
+
+
 def _call_groq_with_retry(client: Groq, **kwargs):
     """
     Call Groq's chat completions API with retry-on-failure for the known,
@@ -201,15 +218,25 @@ def _call_groq_with_retry(client: Groq, **kwargs):
     and multiple similar reports against llama-3.3-70b-versatile specifically.
     """
     last_error = None
-    for attempt in range(MAX_GROQ_RETRIES):
+    rate_limit_waits = 0
+    attempt = 0
+    while attempt < MAX_GROQ_RETRIES:
         try:
             return client.chat.completions.create(**kwargs)
+        except GroqRateLimitError as e:
+            wait_s = _short_wait_seconds(e)
+            if wait_s is None or rate_limit_waits >= MAX_RATE_LIMIT_WAITS:
+                raise
+            rate_limit_waits += 1
+            print(f"[orchestrator] per-minute limit reached, waiting {wait_s:.1f}s", flush=True)
+            time.sleep(wait_s)
         except GroqBadRequestError as e:
             body = getattr(e, "body", None) or {}
             code = body.get("error", {}).get("code") if isinstance(body, dict) else None
             if code == "tool_use_failed" and attempt < MAX_GROQ_RETRIES - 1:
                 last_error = e
-                time.sleep(GROQ_RETRY_BACKOFF_S * (attempt + 1))
+                attempt += 1
+                time.sleep(GROQ_RETRY_BACKOFF_S * attempt)
                 continue
             raise
     raise last_error
@@ -253,7 +280,10 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
     for iteration in range(MAX_TOOL_ITERATIONS):
         print(f"[orchestrator] iteration {iteration + 1}: calling Groq...", flush=True)
         try:
-            response = _call_groq_with_retry(
+            # In a thread: the Groq client is synchronous and would block the event loop,
+            # including /health, while the model answers or a rate-limit wait is running.
+            response = await asyncio.to_thread(
+                _call_groq_with_retry,
                 client,
                 model=MODEL,
                 messages=messages,

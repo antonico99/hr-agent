@@ -128,6 +128,7 @@ class ChatResponse(BaseModel):
     trace: list[TraceStepOut]
     escalated: bool
     latency_ms: int
+    rate_limited: bool = False
 
 
 async def _get_ready_mcp_client(app: FastAPI) -> HRMCPClient:
@@ -197,6 +198,7 @@ async def chat(req: ChatRequest):
         trace=[TraceStepOut(**asdict(s)) for s in result.trace],
         escalated=result.escalated,
         latency_ms=elapsed_ms,
+        rate_limited=result.rate_limited,
     )
 
 

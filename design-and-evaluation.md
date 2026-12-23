@@ -4,6 +4,10 @@
 > 70B on Groq. Groq has since retired that model, so the app now uses `openai/gpt-oss-120b`. The
 > evaluation has not been repeated with the new model yet. Mentions of Llama below describe the
 > original setup.
+>
+> **Scoring correction, December 2026:** the July scorer accepted every created ticket, so its
+> `action_safety_pass_rate` of 1.0 proves nothing. The check now fails if a ticket is created when
+> the question did not ask for one. The confirmation gate itself is covered by a unit test.
 
 ## 1. Architecture overview
 

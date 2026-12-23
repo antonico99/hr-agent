@@ -30,7 +30,6 @@ An **agentic RAG assistant that answers HR questions and checks them against com
 | Groundedness (cites a source) | 0.87 |
 | Asks for missing information | 1.00 |
 | Escalates sensitive questions | 1.00 |
-| No ticket without confirmation | 1.00 |
 | Declines out-of-scope questions | 0.67 (2 of 3) |
 | Latency p50 / p95 | 16.6 s / 35.8 s |
 

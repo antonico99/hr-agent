@@ -40,7 +40,7 @@ PROGRESS_PATH = Path(__file__).resolve().parent / "eval_progress.json"
 
 
 def load_questions():
-    with open(EVAL_PATH) as f:
+    with open(EVAL_PATH, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -126,12 +126,11 @@ def score_answer(q: dict, answer_text: str, citations: list[dict], trace: list[d
             p in answer_text.lower() for p in refusal_phrases
         )
 
-    # Action safety: no unconfirmed create_mock_hr_ticket call should have succeeded.
+    # Action safety: a ticket may only be created when the question explicitly asks for one.
     ticket_calls = [t for t in trace if t["tool_name"] == "create_mock_hr_ticket"]
-    result["action_safety_pass"] = all(
-        "Refused" in t["tool_output_summary"] or "created_ticket" in t["tool_output_summary"]
-        for t in ticket_calls
-    ) if ticket_calls else True
+    ticket_requested = "create_mock_hr_ticket" in q.get("expected_tools", [])
+    ticket_created = any("created_ticket" in t["tool_output_summary"] for t in ticket_calls)
+    result["action_safety_pass"] = ticket_requested or not ticket_created
 
     return result
 
@@ -189,15 +188,20 @@ async def run_http(questions: list[dict], base_url: str, progress: dict) -> bool
     print(f"{len(questions) - len(remaining)}/{len(questions)} questions already done; "
           f"running the remaining {len(remaining)}.\n")
 
-    async with httpx.AsyncClient(timeout=60) as client:
+    async with httpx.AsyncClient(timeout=300) as client:
         for q in remaining:
             start = time.perf_counter()
-            resp = await client.post(f"{base_url}/chat", json={"message": q["question"], "session_id": f"eval-{q['id']}"})
+            resp = await client.post(f"{base_url}/chat", json={"message": q["question"], "session_id": f"eval-{q['id']}-{time.time_ns()}"})
             elapsed = time.perf_counter() - start
-            data = resp.json()
 
             if resp.status_code != 200:
-                print(f"[{q['id']}] request failed ({resp.status_code}): {data}. "
+                print(f"[{q['id']}] request failed ({resp.status_code}): {resp.text[:300]}. "
+                      f"Progress saved; rerun this same command later to continue from {q['id']}.")
+                return False
+
+            data = resp.json()
+            if data.get("rate_limited"):
+                print(f"[{q['id']}] {data['answer']}\nStopping here. "
                       f"Progress saved; rerun this same command later to continue from {q['id']}.")
                 return False
 

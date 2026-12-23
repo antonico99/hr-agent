@@ -7,7 +7,7 @@ from types import SimpleNamespace as NS
 
 import httpx
 import pytest
-from groq import NotFoundError
+from groq import NotFoundError, RateLimitError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agent import orchestrator
@@ -73,3 +73,28 @@ async def test_date_is_sent_to_the_model(monkeypatch):
     requests = use_replies(monkeypatch, [NS(content="ok", tool_calls=None)])
     await orchestrator.run_agent("hello", mcp=FakeMCP())
     assert "Today is" in requests[0]["messages"][0]["content"]
+
+
+def rate_limit(message):
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.groq.com"))
+    return RateLimitError("rate limit", response=response, body={"error": {"message": message}})
+
+
+@pytest.mark.asyncio
+async def test_per_minute_limit_is_waited_out(monkeypatch):
+    waits = []
+    monkeypatch.setattr(orchestrator.time, "sleep", waits.append)
+    use_replies(monkeypatch, [
+        rate_limit("Limit 8000 on tokens per minute (TPM). Please try again in 7.185s."),
+        NS(content="ok", tool_calls=None),
+    ])
+    result = await orchestrator.run_agent("hello", mcp=FakeMCP())
+    assert result.final_answer == "ok" and not result.rate_limited
+    assert waits == [pytest.approx(7.685)]
+
+
+@pytest.mark.asyncio
+async def test_daily_limit_is_reported_not_retried(monkeypatch):
+    use_replies(monkeypatch, [rate_limit("Limit 200000 on tokens per day (TPD). Please try again in 12m3.5s.")])
+    result = await orchestrator.run_agent("hello", mcp=FakeMCP())
+    assert result.rate_limited and "daily" in result.final_answer
