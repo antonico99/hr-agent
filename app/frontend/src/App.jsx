@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "./App.css";
 
 // In single-service production (this app built and served by FastAPI from the
@@ -58,7 +60,13 @@ function Message({ msg }) {
   return (
     <div className={`message message-${msg.role}`}>
       <div className="message-bubble">
-        <div className="message-text">{msg.answer || msg.content}</div>
+        {msg.role === "assistant" ? (
+          <div className="message-text message-markdown">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.answer || ""}</ReactMarkdown>
+          </div>
+        ) : (
+          <div className="message-text">{msg.content}</div>
+        )}
         {msg.role === "assistant" && <Citations citations={msg.citations} />}
       </div>
       {msg.role === "assistant" && msg.escalated && (

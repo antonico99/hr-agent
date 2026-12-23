@@ -1,6 +1,7 @@
 """Agent loop tests with a stand-in Groq client: no API key, no network."""
 import json
 import sys
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -58,3 +59,17 @@ async def test_retired_model_gives_clear_message(monkeypatch):
     result = await orchestrator.run_agent("hello", mcp=FakeMCP())
     assert "no longer available" in result.final_answer
     assert result.escalated
+
+
+def test_date_context_resolves_next_week():
+    text = orchestrator._date_context(date(2026, 12, 23))  # a Wednesday
+    assert "Today is Wednesday, 2026-12-23" in text
+    assert "Monday 2026-12-28 to Friday 2027-01-01" in text
+    assert "3 for an absence starting next Monday, 7 for one starting next Friday" in text
+
+
+@pytest.mark.asyncio
+async def test_date_is_sent_to_the_model(monkeypatch):
+    requests = use_replies(monkeypatch, [NS(content="ok", tool_calls=None)])
+    await orchestrator.run_agent("hello", mcp=FakeMCP())
+    assert "Today is" in requests[0]["messages"][0]["content"]

@@ -326,7 +326,9 @@ typing-inspection==0.4.5
     #   pydantic
     #   pydantic-settings
 tzdata==2026.6
-    # via python-dateutil
+    # via
+    #   -r requirements.in
+    #   python-dateutil
 urllib3==2.8.1
     # via
     #   kubernetes

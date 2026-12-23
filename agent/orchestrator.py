@@ -27,7 +27,9 @@ import os
 import json
 import time
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from groq import Groq
 from groq import BadRequestError as GroqBadRequestError
@@ -76,7 +78,33 @@ inventing an answer.
 8. Keep answers concise, cite sources by document ID and section (e.g. "POL-002 Sec. 3"), and \
 end with a short "Next steps" line when a workflow requires employee action (e.g. submitting a \
 request, waiting for manager approval).
+9. Use the date information below to resolve relative dates such as "next week". When a policy \
+has a notice period, compare it with the notice actually available and say plainly whether it is \
+met. If it is not met, say so first and explain what the policy allows instead. Ask for exact \
+dates only when the answer depends on them.
 """
+
+COMPANY_TIMEZONE = ZoneInfo("Europe/Zurich")
+
+
+def _business_days_between(start: date, end: date) -> int:
+    """Weekdays from start (included) to end (excluded). Public holidays are not considered."""
+    return sum((start + timedelta(days=i)).weekday() < 5 for i in range((end - start).days))
+
+
+def _date_context(today: date | None = None) -> str:
+    """Date facts for the system prompt, computed here because models are unreliable at date arithmetic."""
+    today = today or datetime.now(COMPANY_TIMEZONE).date()
+    monday = today + timedelta(days=7 - today.weekday())
+    friday = monday + timedelta(days=4)
+    return (
+        "\nDate information:\n"
+        f"- Today is {today:%A}, {today.isoformat()}.\n"
+        f"- Next week runs from Monday {monday.isoformat()} to Friday {friday.isoformat()}.\n"
+        f"- Business days of notice if requested today, not counting public holidays: "
+        f"{_business_days_between(today, monday)} for an absence starting next Monday, "
+        f"{_business_days_between(today, friday)} for one starting next Friday.\n"
+    )
 
 
 @dataclass
@@ -203,7 +231,7 @@ async def run_agent(
     """
     client = Groq(timeout=GROQ_REQUEST_TIMEOUT_S, max_retries=1)  # reads GROQ_API_KEY from env
     history = conversation_history or []
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history + [{"role": "user", "content": user_message}]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + _date_context()}] + history + [{"role": "user", "content": user_message}]
 
     trace: list[TraceStep] = []
     all_citations: list[dict] = []
