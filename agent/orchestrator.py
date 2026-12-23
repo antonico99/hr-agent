@@ -14,15 +14,14 @@ Owns the LLM <-> MCP tool-use loop. Given a user message, it:
      arguments, outputs, retrieved citations, escalation decisions) -- never
      raw chain-of-thought.
 
-This module is the "agentic layer" required by the rubric: it decides whether
+This module is the agentic layer: it decides whether
 RAG alone is sufficient, selects tools, calls MCP-exposed tools, and
 synthesizes the final response.
 
 Why Groq instead of a paid provider: Groq offers a genuinely free, no-credit-card
 developer tier (rate-limited, not credit-limited) with reliable OpenAI-style
-function calling on llama-3.3-70b-versatile, which keeps this project fully
-zero-cost to run end-to-end, per the project's "use free-tier AI model providers"
-guidance.
+function calling, which keeps this project zero-cost to run end-to-end. The model is
+configurable through HR_AGENT_MODEL.
 """
 import os
 import json
@@ -32,13 +31,14 @@ from typing import Any
 
 from groq import Groq
 from groq import BadRequestError as GroqBadRequestError
+from groq import NotFoundError as GroqNotFoundError
 from groq import RateLimitError as GroqRateLimitError
 from groq import APITimeoutError as GroqAPITimeoutError
 from groq import APIConnectionError as GroqAPIConnectionError
 
 from agent.mcp_client import HRMCPClient
 
-MODEL = os.environ.get("HR_AGENT_MODEL", "llama-3.3-70b-versatile")
+MODEL = os.environ.get("HR_AGENT_MODEL", "openai/gpt-oss-120b")
 MAX_TOOL_ITERATIONS = 6
 MAX_GROQ_RETRIES = 5
 GROQ_RETRY_BACKOFF_S = 1.5
@@ -231,7 +231,7 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
                 messages=messages,
                 tools=tools,
                 tool_choice="auto",
-                max_tokens=1500,
+                max_tokens=2500,  # includes the reasoning tokens of gpt-oss models
             )
             print(f"[orchestrator] iteration {iteration + 1}: Groq responded.", flush=True)
         except GroqRateLimitError as e:
@@ -253,6 +253,16 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
                 citations=all_citations,
                 escalated=True,
             )
+        except GroqNotFoundError:
+            # Groq retires models regularly; say so instead of returning a generic 500.
+            print(f"[orchestrator] model {MODEL!r} is not available on Groq (retired or renamed?)", flush=True)
+            return AgentResult(
+                final_answer="The AI model configured for this assistant is no longer available. "
+                             "The maintainer needs to set HR_AGENT_MODEL to a current model.",
+                trace=trace,
+                citations=all_citations,
+                escalated=True,
+            )
         except (GroqAPITimeoutError, GroqAPIConnectionError) as e:
             return AgentResult(
                 final_answer=f"I couldn't reach Groq's API in time (network timeout after "
@@ -268,7 +278,8 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
 
         if not tool_calls:
             print(f"[orchestrator] iteration {iteration + 1}: no tool calls, final answer ready.", flush=True)
-            final_text = choice_message.content or ""
+            final_text = choice_message.content or (
+                "I couldn't produce an answer to that. Please try rephrasing your question.")
             return AgentResult(final_answer=final_text, trace=trace, citations=all_citations, escalated=escalated)
 
         print(f"[orchestrator] iteration {iteration + 1}: {len(tool_calls)} tool call(s) requested: "

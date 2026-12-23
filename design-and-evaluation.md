@@ -1,5 +1,10 @@
 # Design and Evaluation
 
+> **Model change, December 2026:** the evaluation in Section 5 was run in July 2026 with Llama 3.3
+> 70B on Groq. Groq has since retired that model, so the app now uses `openai/gpt-oss-120b`. The
+> evaluation has not been repeated with the new model yet. Mentions of Llama below describe the
+> original setup.
+
 ## 1. Architecture overview
 
 Single free-tier Render web service running one FastAPI process that:
@@ -13,8 +18,8 @@ Single free-tier Render web service running one FastAPI process that:
 - The MCP server reads the local Chroma vector store (policy RAG index) and mock JSON data
   files (employees, PTO, benefits, tickets).
 
-See the diagram in `README.md`. This follows the project's "Recommended Free-Tier Architecture"
-almost exactly: single service, stdio MCP, Chroma, JSON mock data, env-var-configured LLM
+See the diagram in `README.md`. The architecture is built for free-tier
+hosting: single service, stdio MCP, Chroma, JSON mock data, env-var-configured LLM
 provider.
 
 **Why stdio over HTTP for the MCP server:** since both the orchestrator and the MCP server run
@@ -82,9 +87,9 @@ loop (no agent framework like LangChain/CrewAI) — chosen because the workflow 
 well-understood ReAct-style loop (call the model → execute any tool calls via MCP → feed
 `tool_result`s back → repeat) where a framework would add indirection without adding
 capability, and a hand-rolled loop keeps the operational trace fully transparent and easy to
-log for the required grader-facing trace.
+log for the operational trace.
 
-**Two required multi-step workflows:**
+**Two multi-step workflows:**
 
 1. **PTO request guidance** — user asks "Can I take N days of PTO?" → agent calls
    `check_pto_balance` (does the employee have enough days?) → `search_policy_documents`
@@ -143,7 +148,7 @@ response; it's enforced at the tool layer. All ticket creation is explicitly moc
 ## 4. MCP server design
 
 - **Transport**: stdio (see Section 1 rationale).
-- **Tools exposed** (7, exceeding the required minimum of 5):
+- **Tools exposed** (7):
   `search_policy_documents`, `get_policy_section` (both RAG-backed), `lookup_employee_profile`,
   `check_pto_balance`, `lookup_benefits_status`, `create_mock_hr_ticket` (all backed by mock
   structured data / mock actions), and `check_policy_compliance` (a composite tool combining
@@ -237,8 +242,8 @@ model, differing only in runtime implementation, so retrieval behavior is expect
 equivalent — supported by the top-k ablation below being fully saturated at 1.0 for every tested
 k, which leaves little room for a runtime-level embedding difference to change outcomes on this
 corpus. The full 28-question run was not repeated after the embedding swap given this, and given
-Groq's daily quota being the binding constraint on how many live-LLM runs were practical before
-the submission deadline. This was confirmed directly: after switching to the new embedding
+Groq's daily quota being the binding constraint on how many live-LLM runs were practical at
+the time. This was confirmed directly: after switching to the new embedding
 backend, `python -m rag.ingest` (rebuilding the index) and `python -m evaluation.ablation_topk`
 (no LLM calls, no quota cost) were re-run, and produced the same fully-saturated 100% hit rate
 at every tested k (1, 3, 5, 8) as the original backend — real confirmation, not just a
@@ -308,7 +313,7 @@ and embedding model.
 
 **Methodology note — corpus expansion timing**: the eval and ablation results below were run
 against the original, smaller 8-document/62-chunk corpus, before it was expanded to 14
-documents/153 chunks to meet the project's 30-120 page corpus size requirement (see
+documents/153 chunks to reach a more realistic corpus size (see
 `ai-tooling.md`). The expansion was purely additive: every existing document's original section
 headings and content were preserved exactly, with new subsections and 6 new documents added
 alongside rather than replacing anything — so every citation and gold answer in
@@ -350,7 +355,7 @@ real Groq API, real network conditions):
 - Heading-aware chunking over the corpus produces 153 well-formed, citable chunks across all 14
   documents (verified directly by running the chunker and inspecting output) with correct
   `doc_id`/`section_heading` extraction, including on the 6 documents added when the corpus was
-  later expanded to meet the required page count (see `ai-tooling.md`) — the same chunking logic
+  later expanded (see `ai-tooling.md`) — the same chunking logic
   originally verified on the initial 8-document/62-chunk corpus was re-run and produced clean
   output on the larger corpus with no changes needed.
 - A live MCP client discovers all 7 tools and successfully round-trips real tool calls
@@ -366,7 +371,7 @@ real Groq API, real network conditions):
   RAG stack (embedding model + Chroma index) loads once during FastAPI startup, and subsequent
   `/chat` requests reuse that same connection with no repeated model-loading cost. This was
   specifically verified after an earlier per-request-subprocess design was found to be slow.
-- **Both required demo workflows end-to-end on the real deployed-equivalent local stack**
+- **Both demo workflows end-to-end on the real deployed-equivalent local stack**
   (Windows, real Groq calls, real MCP subprocess), including correct multi-step tool chains
   (`lookup_employee_profile` → `check_pto_balance` → `search_policy_documents` for PTO
   requests; `lookup_employee_profile` → `search_policy_documents` → `check_policy_compliance`

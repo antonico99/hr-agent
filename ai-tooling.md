@@ -1,7 +1,7 @@
 # AI Tooling Disclosure
 
-Per the project's plagiarism policy, this document describes how AI tools were used to build
-this project and what worked well vs. what didn't.
+This document describes how AI tools were used to build this project, and what worked well vs.
+what didn't.
 
 ## Tools used
 
@@ -28,8 +28,8 @@ this project and what worked well vs. what didn't.
   naming collision, below) rather than deferring bug discovery to a later manual test pass.
 - **Generating the policy corpus with cross-references baked in**: policy documents that
   deliberately reference each other (e.g., Remote Work policy pointing to Data Security and
-  Equipment policies for workations) produced a corpus well-suited to the rubric's multi-document
-  question requirement without needing retrofitted cross-references.
+  Equipment policies for workations) produced a corpus well-suited to multi-document
+  questions without needing retrofitted cross-references.
 - **Treating "it runs in the sandbox" as the start of testing, not the end**: the most valuable
   part of this collaboration was continuing to debug live once the app was deployed to the
   actual target machine, using real terminal output, real timing measurements, and targeted
@@ -193,11 +193,11 @@ output/logs, not anticipated in advance:
     depending on this fallback. A good reminder that a passing `/health` check only proves the
     backend is reachable *directly*; it says nothing about whether the frontend is actually
     configured to reach it.
-17. **Final rubric self-audit found the policy corpus was well under the required page count**.
-    Before submission, a systematic pass against every numbered rubric requirement was done
+17. **A final self-audit found the policy corpus was well under its target size**.
+    A systematic pass against every numbered requirement was done
     (rather than assuming earlier work already covered everything), which surfaced a real gap:
     the corpus totaled roughly 3,500 words across 8 documents -- a rough word-count estimate put
-    this at only 7-12 pages, well short of the project's stated 30-120 page requirement, despite
+    this at only 7-12 pages, well short of the 30-120 page target, despite
     the corpus otherwise being well-structured with deliberate cross-references. Rather than rely
     on an estimate to confirm the fix, the corpus was actually rendered to PDF (Pandoc to `.docx`,
     then LibreOffice headless to PDF, then a real page count via `pdfinfo`/`pypdf`) both before
@@ -257,6 +257,11 @@ output/logs, not anticipated in advance:
     its normal speed when the same blocking call was wrapped in `asyncio.to_thread()` instead --
     confirming the mechanism before trusting the fix.
 
+20. **The model was retired and an unpinned dependency broke fresh installs** (December 2026).
+    Groq shut down `llama-3.3-70b-versatile` on August 16, 2026, and `mcp>=1.1.2` started
+    resolving to 2.x, which removed the decorator API the MCP server uses. Fixed by moving to
+    `openai/gpt-oss-120b`, pinning every direct dependency, and returning a clear message when
+    the configured model no longer exists. Two agent-loop tests with a stand-in client were added.
 
 ## Mock data plausibility
 
@@ -270,4 +275,4 @@ both produced answers consistent with the underlying mock records and policy tex
 
 All AI-assisted code and documentation in this repository was reviewed, tested — including
 extensive live testing on the actual target environment, not just in a development sandbox —
-and is the responsibility of the submitting student, per the project's plagiarism policy.
+and is the author's responsibility.

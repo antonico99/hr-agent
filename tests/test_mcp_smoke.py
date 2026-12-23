@@ -1,6 +1,5 @@
 """
-MCP smoke test (required by project rubric section 8: "at least one test or script
-that verifies MCP tool discovery or a simple MCP tool call").
+MCP smoke test: tool discovery and simple tool calls.
 
 This spins up the real MCP server as a subprocess and talks to it over the actual
 stdio transport -- not a mock -- to prove the agent's tool-calling path is real.
@@ -30,7 +29,6 @@ async def test_mcp_tool_discovery():
         tools = await mcp.discover_tools()
         tool_names = {t["name"] for t in tools}
         assert EXPECTED_TOOLS.issubset(tool_names), f"Missing tools: {EXPECTED_TOOLS - tool_names}"
-        assert len(tools) >= 5, "Rubric requires at least 5 MCP-exposed tools"
 
 
 @pytest.mark.asyncio

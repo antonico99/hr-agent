@@ -2,8 +2,7 @@
 HR Agent MCP Server.
 
 Exposes 7 tools to any MCP-compatible client (our agent orchestrator uses this
-over stdio; it could equally be run as a localhost HTTP/Streamable-HTTP service --
-see README for the HTTP variant instructions).
+over stdio; it could equally be run as a localhost HTTP/Streamable-HTTP service).
 
 Tools:
   1. search_policy_documents  - RAG semantic search over the policy corpus
@@ -14,7 +13,7 @@ Tools:
   6. create_mock_hr_ticket    - mock action (write), requires explicit confirmation upstream
   7. check_policy_compliance  - composite tool: RAG + rule check for common compliance questions
 
-Run standalone for manual testing:  python -m mcp.server
+Run standalone for manual testing:  python -m mcp_server.server
 """
 import json
 import sys

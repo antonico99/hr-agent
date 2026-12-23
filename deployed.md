@@ -51,21 +51,20 @@ Render's free tier spins the service down after ~15 minutes of inactivity. On th
   latencies reported in `design-and-evaluation.md` Section 5.2 (local p50 16.6s / p95 35.8s).
   Most of this is the agent's own tool-call round trips (Groq + MCP), not infrastructure warmup.
 
-To avoid a cold start affecting the graded demo recording, hit `/health` a couple of minutes
-before recording starts, and confirm it returns `"mcp": "ok"` (not just a 200 status) before
-proceeding — an in-progress warmup will still be caught by `/health`'s live MCP check rather
+Before a live demo, open `/health` a couple of minutes ahead and check that it returns
+`"mcp": "ok"` (not just a 200 status) — an in-progress warmup will still be caught by `/health`'s live MCP check rather
 than reporting falsely healthy.
 
 ## Environment variables configured in Render
 
 - `GROQ_API_KEY` (set via Render dashboard, not committed to the repo)
-- `HR_AGENT_MODEL` = `llama-3.3-70b-versatile`
+- `HR_AGENT_MODEL` = `openai/gpt-oss-120b`
 - `CORS_ORIGINS` = `*` (single-service deployment serves the frontend from the same origin, so
   this is mainly relevant for local dev against a deployed backend)
 
 ## Known exceptions / issues
 
-The deployed URL was unreachable or degraded four times before final submission, all resolved
+The deployed URL was unreachable or degraded four times during development, all resolved
 — see `ai-tooling.md` items 14 (port-binding blocked by startup awaiting RAG warmup, plus a
 related `anyio` cross-task bug), 15 (out-of-memory crash-loop from the `sentence-transformers`
 embedding backend, fixed by switching to `ONNXMiniLM_L6_V2`), 16 (frontend "Failed to fetch"
@@ -75,7 +74,7 @@ caused by a blocking synchronous RAG call inside the async MCP tool handler, fix
 didn't actually trigger the embedding model's real load, so it happened live during a user's
 first message instead) was also found and fixed post-deployment.
 
-As of this writing, both required demo workflows (PTO request guidance for E1001, remote work
+As of July 2026, with the original Llama 3.3 70B model, both demo workflows (PTO request guidance for E1001, remote work
 eligibility for E1003) have been confirmed working end-to-end on the live deployed URL multiple
 times, across multiple deploys, with correct citations and tool traces visible in the UI, and no
 outstanding known issues.

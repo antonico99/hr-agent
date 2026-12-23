@@ -1,44 +1,54 @@
-# Northwind Robotics HR Agent — Agentic RAG System
+# Northwind HR Agent
 
-An agentic AI system that helps employees complete HR policy and operations tasks for
-**Northwind Robotics AG**, a fictional Swiss robotics company. Combines a Retrieval-Augmented
-Generation (RAG) layer over a synthetic HR policy corpus with an agentic tool-use layer that
-calls MCP-exposed tools over mock structured employee data (profiles, PTO balances, benefits,
-tickets).
+[![CI](https://github.com/antonico99/hr-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/antonico99/hr-agent/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.12-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
 
-Built for the Quantic MSAIE "AI Engineering Techniques and Architectures" project.
+An **agentic RAG assistant that answers HR questions and checks them against company policy**. It searches a policy corpus, looks up employee data through **MCP tools**, cites its sources and shows every tool call it made. The company, Northwind Robotics AG, and all its data are fictional.
+
+**[Try the live app](https://hr-agent-rag.onrender.com)** (free tier, so the first load can take about a minute). Ask for example:
+
+- *"I'm employee E1001. Can I take 3 days of PTO next week?"*
+- *"I'm employee E1003. Can I work remotely from another canton for six weeks?"*
+
+**What to look at**
+
+- **Real MCP, not direct function calls:** the agent discovers 7 tools at runtime and calls them over the stdio protocol.
+- **Safety in code, not only in the prompt:** the ticket tool itself refuses to run without explicit user confirmation.
+- **No agent framework:** a small hand-written tool loop with retries, timeouts and clear error messages.
+- **Runs in 512 MB:** embeddings use ONNX instead of PyTorch, after the first version ran out of memory in production.
+- **Honest engineering log:** [20 real issues and their root causes](ai-tooling.md), from event-loop blocking to a retired model.
+
+## Evaluation
+
+28 questions covering policy lookups, multi-document questions, tool use, ambiguous requests and out-of-scope requests:
+
+| Metric | Result |
+|---|---|
+| Tool selection accuracy | 0.90 |
+| Citation accuracy | 0.82 |
+| Groundedness (cites a source) | 0.87 |
+| Asks for missing information | 1.00 |
+| Escalates sensitive questions | 1.00 |
+| No ticket without confirmation | 1.00 |
+| Declines out-of-scope questions | 0.67 (2 of 3) |
+| Latency p50 / p95 | 16.6 s / 35.8 s |
+
+Measured in July 2026 with Llama 3.3 70B, an earlier embedding runtime and a smaller version of the corpus. Groq has since retired that model and the app now runs on `openai/gpt-oss-120b`; the evaluation has not been repeated yet. Method, failures and limits: [design and evaluation](design-and-evaluation.md).
 
 ## Architecture
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│ Northwind Robotics HR Agent — Single Render Web Service          │
-├──────────────────────────────────────────────────────────────────┤
-│ React Chat UI  (built, served as static files by FastAPI)        │
-│         │  fetch('/chat')                                        │
-│         ▼                                                        │
-│ FastAPI Backend   →  /chat    /health                            │
-│         │                                                        │
-│         ▼                                                        │
-│ Agent Orchestrator  (Groq · Llama 3.3 70B · tool-use loop)       │
-│         │  MCP client (stdio)                                    │
-│         ▼                                                        │
-│ MCP Server (subprocess) — 7 tools, discovered dynamically:       │
-│   search_policy_documents   get_policy_section                   │
-│   lookup_employee_profile   check_pto_balance                    │
-│   lookup_benefits_status    create_mock_hr_ticket                │
-│   check_policy_compliance                                        │
-│         │                              │                         │
-│         ▼                              ▼                         │
-│   RAG index                      Mock JSON data                  │
-│   (Chroma + ONNX                 (employees, PTO,                │
-│    embeddings, 14 docs)           benefits, tickets)             │
-├──────────────────────────────────────────────────────────────────┤
-│ Agent Orchestrator  ──API call──▶  Groq API (Llama 3.3 70B)      │
-└──────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  U[React chat UI] -->|/chat| F[FastAPI]
+  F --> O[Agent loop]
+  O -->|tool-use API| G[(Groq: gpt-oss-120b)]
+  O -->|MCP over stdio| M[MCP server: 7 tools]
+  M --> R[(Chroma + ONNX embeddings: 14 policies)]
+  M --> D[(Mock employee, PTO, benefits data)]
 ```
 
-See `design-and-evaluation.md` for the full design rationale.
+Everything runs as one Render web service. The MCP server starts once with the app and is reused for every request.
 
 ## Repository layout
 
@@ -65,8 +75,8 @@ render.yaml           Render deployment blueprint
 ## Local setup
 
 ```bash
-git clone <your-repo-url>
-cd hr-agent-rag
+git clone https://github.com/antonico99/hr-agent.git
+cd hr-agent
 
 # Python environment
 python3 -m venv .venv
@@ -137,25 +147,17 @@ debugging tool schemas):
 python -m mcp_server.server
 ```
 
-## Try it
-
-Two example agentic tasks (see `design-and-evaluation.md` for the full expected tool-call
-sequence of each):
-
-- *"I'm employee E1001. Can I take 3 days of PTO next week?"* → PTO request guidance workflow
-- *"I'm employee E1003. Can I work remotely from another canton for six weeks?"* → remote work
-  eligibility workflow
-
 ## Running tests (CI/CD)
 
 ```bash
 pytest tests/ -v
 ```
 
-Tests cover: chunking correctness, MCP tool dispatch logic against mock data, and a real
-end-to-end MCP stdio protocol round-trip (tool discovery + tool calls). GitHub Actions
+Tests cover: chunking correctness, MCP tool dispatch logic against mock data, a real
+end-to-end MCP stdio protocol round-trip (tool discovery + tool calls), and the agent loop with
+a stand-in model. GitHub Actions
 (`.github/workflows/ci.yml`) runs these on every push/PR, plus a frontend build and a FastAPI
-import check, before allowing deployment.
+import check.
 
 ## Running the evaluation
 
@@ -164,7 +166,7 @@ import check, before allowing deployment.
 python -m evaluation.run_eval --mode local
 
 # Against a deployed instance
-python -m evaluation.run_eval --mode http --base-url https://<your-app>.onrender.com
+python -m evaluation.run_eval --mode http --base-url https://hr-agent-rag.onrender.com
 
 # Retrieval top-k ablation (no LLM calls needed)
 python -m evaluation.ablation_topk
@@ -198,9 +200,8 @@ or broken:
   request. If it feels unreasonably slow, check whether Windows Defender (or another real-time
   antivirus) is scanning your project folder / `.venv` — excluding both from real-time scanning
   is a common, well-known fix for slow first-time Python ML library imports on Windows.
-- **A chat response comes back as "The model had trouble formatting a tool call..."**: this is
-  a known, intermittent quirk of `llama-3.3-70b-versatile` on Groq's function-calling API,
-  where the model occasionally emits malformed function-call syntax. The app already retries
+- **A chat response comes back as "The model had trouble formatting a tool call..."**: the
+  model occasionally emits malformed function-call syntax, which Groq's API rejects. The app already retries
   automatically (see `agent/orchestrator.py`); if it still fails after 3 attempts, just resend
   the same message — it usually succeeds on the next try.
 - **A response mentions "Groq's free-tier daily token limit"**: this is an actual quota hit, not
@@ -223,10 +224,14 @@ See `deployed.md` for the live URL and cold-start notes. To deploy your own copy
 - The agent never answers a policy question without first calling `search_policy_documents`.
 - `create_mock_hr_ticket` refuses to execute unless `user_confirmed: true` is set, and the
   system prompt instructs the agent to only set that after explicit user confirmation — this
-  is a mock write action by design, per the project's "prevent irreversible actions" requirement.
+  is a mock write action by design.
 - Ambiguous requests (missing employee ID, unclear dates) trigger a clarifying question rather
   than a guess.
 - Sensitive workplace-conduct questions are routed toward human escalation rather than answered
   definitively.
 
 Full rationale in `design-and-evaluation.md`.
+
+## Background and license
+
+Started as a project for the Quantic MSc in AI Engineering. [How AI tools were used](ai-tooling.md) is documented openly. Released under the [MIT License](LICENSE).

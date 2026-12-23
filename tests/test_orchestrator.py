@@ -1,0 +1,60 @@
+"""Agent loop tests with a stand-in Groq client: no API key, no network."""
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import httpx
+import pytest
+from groq import NotFoundError
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from agent import orchestrator
+
+
+class FakeMCP:
+    def __init__(self):
+        self.calls = []
+
+    async def discover_tools(self):
+        return [{"name": "check_pto_balance", "description": "d", "input_schema": {"type": "object"}}]
+
+    async def call_tool(self, name, args):
+        self.calls.append((name, args))
+        return json.dumps({"available_days": 12})
+
+
+def use_replies(monkeypatch, replies):
+    """Make Groq(...).chat.completions.create return (or raise) each reply in turn."""
+    requests = []
+
+    def create(**kwargs):
+        requests.append(kwargs)
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return NS(choices=[NS(message=reply)])
+
+    monkeypatch.setattr(orchestrator, "Groq", lambda **_: NS(chat=NS(completions=NS(create=create))))
+    return requests
+
+
+@pytest.mark.asyncio
+async def test_tool_result_is_fed_back_before_final_answer(monkeypatch):
+    call = NS(id="c1", function=NS(name="check_pto_balance", arguments='{"employee_id": "E1001"}'))
+    requests = use_replies(monkeypatch, [NS(content=None, tool_calls=[call]), NS(content="You have 12 days.", tool_calls=None)])
+    mcp = FakeMCP()
+    result = await orchestrator.run_agent("PTO? I'm E1001", mcp=mcp)
+    assert mcp.calls == [("check_pto_balance", {"employee_id": "E1001"})]
+    assert result.final_answer == "You have 12 days."
+    assert [s.tool_name for s in result.trace] == ["check_pto_balance"]
+    assert requests[1]["messages"][-1]["role"] == "tool"
+
+
+@pytest.mark.asyncio
+async def test_retired_model_gives_clear_message(monkeypatch):
+    response = httpx.Response(404, request=httpx.Request("POST", "https://api.groq.com"))
+    use_replies(monkeypatch, [NotFoundError("model not found", response=response, body=None)])
+    result = await orchestrator.run_agent("hello", mcp=FakeMCP())
+    assert "no longer available" in result.final_answer
+    assert result.escalated
