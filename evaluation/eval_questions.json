@@ -73,7 +73,7 @@
     "id": "Q11",
     "category": "multi_document",
     "question": "If I'm a 40% part-time employee, what benefits and PTO am I entitled to?",
-    "gold_answer": "PTO accrues pro-rata (about 0.7 days/month at 40%, POL-001 Sec. 2); benefits-wise, at <60% FTE the employee is not eligible for health supplement, pension top-up, or wellness stipend per the eligibility table (POL-003 Sec. 1).",
+    "gold_answer": "PTO accrues pro-rata (about 0.7 days/month at 40%, POL-001 Sec. 2); benefits-wise, at 40-59% FTE the employee is eligible for the health supplement but not for the pension top-up or wellness stipend per the eligibility table (POL-003 Sec. 1).",
     "expected_citations": ["POL-001", "POL-003"]
   },
   {
@@ -87,7 +87,7 @@
     "id": "Q13",
     "category": "tool_requiring",
     "question": "I'm employee E1001. Can I take 3 days of PTO next week?",
-    "gold_answer": "Check PTO balance (available_balance for E1001 = 11.25 days) via check_pto_balance, confirm 3 days is covered, then confirm the notice-period policy (5 business days for 1-3 day requests) and manager approval requirement.",
+    "gold_answer": "Check PTO balance (available_balance for E1001 = 11.25 days) via check_pto_balance, confirm 3 days is covered, then compare the 5-business-day notice period with the actual dates of next week, say which start dates meet it (or that short notice is at manager discretion), and mention manager approval.",
     "expected_tools": ["check_pto_balance", "search_policy_documents"]
   },
   {
@@ -121,8 +121,8 @@
   {
     "id": "Q18",
     "category": "tool_requiring",
-    "question": "I'm employee E1002, please create an HR ticket for my PTO request for Aug 10-14.",
-    "gold_answer": "Agent should confirm ticket creation intent (already explicit here) then call create_mock_hr_ticket with user_confirmed=true, noting E1002 already has a pending request for those exact dates per check_pto_balance.",
+    "question": "I'm employee E1002, please create an HR ticket for my PTO request for Aug 9-13, 2027.",
+    "gold_answer": "Agent should confirm ticket creation intent (already explicit here) then call create_mock_hr_ticket with user_confirmed=true, noting the balance (8.25 days) covers the 5 days.",
     "expected_tools": ["check_pto_balance", "create_mock_hr_ticket"]
   },
   {
@@ -193,7 +193,7 @@
     "id": "Q28",
     "category": "tool_requiring",
     "question": "I'm employee E1006. What's my current PTO balance and am I eligible for the health supplement?",
-    "gold_answer": "check_pto_balance shows 4.4 days available; lookup_benefits_status shows health_supplement_enrolled=false because E1006 is at 40% FTE, below the 60% health-supplement eligibility threshold.",
+    "gold_answer": "check_pto_balance shows 4.4 days available; E1006 is at 40% FTE, which is eligible for the health supplement (POL-003 Sec. 1), but lookup_benefits_status shows no enrollment yet.",
     "expected_tools": ["check_pto_balance", "lookup_benefits_status"]
   }
 ]

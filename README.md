@@ -23,17 +23,19 @@ An **agentic RAG assistant that answers HR questions and checks them against com
 
 28 questions covering policy lookups, multi-document questions, tool use, ambiguous requests and out-of-scope requests:
 
-| Metric | Result |
-|---|---|
-| Tool selection accuracy | 0.90 |
-| Citation accuracy | 0.82 |
-| Groundedness (cites a source) | 0.87 |
-| Asks for missing information | 1.00 |
-| Escalates sensitive questions | 1.00 |
-| Declines out-of-scope questions | 0.67 (2 of 3) |
-| Latency p50 / p95 | 16.6 s / 35.8 s |
+| Metric | Llama 3.3 70B, July 2026 | gpt-oss-120b, December 2026 |
+|---|---|---|
+| Citation accuracy | 0.82 | **0.96** |
+| Groundedness (cites a source) | 0.87 | **1.00** |
+| Tool selection accuracy | **0.90** | 0.67 |
+| Asks for missing information | 1.00 | 1.00 |
+| Escalates sensitive questions | 1.00 | 1.00 |
+| Declines out-of-scope questions | 2 of 3 | 2 of 3 |
+| Latency p50 / p95 | 16.6 s / 35.8 s | 23.3 s / 83.3 s (includes free-tier rate-limit waits) |
 
-Measured in July 2026 with Llama 3.3 70B, an earlier embedding runtime and a smaller version of the corpus. Groq has since retired that model and the app now runs on `openai/gpt-oss-120b`; the evaluation has not been repeated yet. Method, failures and limits: [design and evaluation](design-and-evaluation.md).
+The two runs are not a pure model comparison: the corpus, prompt and embedding runtime also changed.
+
+**The automatic scores missed real errors.** Checking every December answer against the policies gave 22 of 27 correct main answers, 4 of them with a wrong or unsupported detail. The [review](evaluation/results/2026-12-24-review.md) lists each failure and its fix, including two mistakes in the test set itself. The fixes are in the current version, but the evaluation has not been repeated since. Method and limits: [design and evaluation](design-and-evaluation.md).
 
 ## Architecture
 

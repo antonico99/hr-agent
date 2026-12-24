@@ -141,8 +141,9 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "topic": {"type": "string", "description": "e.g. 'workation_duration', 'expense_threshold'"},
-                "value": {"type": "string", "description": "The value to check, e.g. number of days or CHF amount"},
+                "topic": {"type": "string", "enum": ["workation_duration", "expense_threshold"],
+                          "description": "Which rule to check"},
+                "value": {"type": "string", "description": "Number only: consecutive working days, or the amount in CHF"},
             },
             "required": ["topic", "value"],
         },

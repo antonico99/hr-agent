@@ -54,7 +54,7 @@
       "pension_topup_enrolled": false,
       "wellness_stipend_annual_chf": 0,
       "wellness_stipend_used_chf": 0,
-      "note": "40% FTE part-time: not eligible for health supplement, pension top-up, or wellness stipend per policy table.",
+      "note": "40% FTE part-time: eligible for health supplement per policy table, but enrollment record shows not yet elected. Not eligible for pension top-up or wellness stipend.",
       "parental_leave_used": false
     }
   ]

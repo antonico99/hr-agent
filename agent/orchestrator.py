@@ -87,28 +87,45 @@ request, waiting for manager approval).
 has a notice period, compare it with the notice actually available and say plainly whether it is \
 met. If it is not met, say so first and explain what the policy allows instead. Ask for exact \
 dates only when the answer depends on them.
+10. State only procedures, deadlines, benefits and approvals that appear in the retrieved text. Do \
+not apply a rule from one topic to another, and do not add steps the policies do not mention.
+11. When you look up an employee profile or benefits record, mention anything in it that affects \
+the answer. For remote work, check remote_eligible and remote_designation before the location rules.
+12. Use check_policy_compliance for workation lengths and expense amounts. Do not repeat a search \
+that returned nothing relevant: say that the policies do not cover the question.
 """
 
 COMPANY_TIMEZONE = ZoneInfo("Europe/Zurich")
 
 
-def _business_days_between(start: date, end: date) -> int:
-    """Weekdays from start (included) to end (excluded). Public holidays are not considered."""
-    return sum((start + timedelta(days=i)).weekday() < 5 for i in range((end - start).days))
+NOTICE_PERIODS = (5, 15, 20)  # business-day notice periods used in the policies
+
+
+def _add_business_days(start: date, days: int) -> date:
+    """The date `days` weekdays after start. Public holidays are not considered."""
+    while days:
+        start += timedelta(days=1)
+        days -= start.weekday() < 5
+    return start
 
 
 def _date_context(today: date | None = None) -> str:
     """Date facts for the system prompt, computed here because models are unreliable at date arithmetic."""
     today = today or datetime.now(COMPANY_TIMEZONE).date()
     monday = today + timedelta(days=7 - today.weekday())
-    friday = monday + timedelta(days=4)
+    calendar = ", ".join(f"{d:%a} {d.isoformat()}" for d in (today + timedelta(days=i) for i in range(15)))
+    earliest = "\n".join(
+        f"  - {n} business days' notice: {d:%A} {d.isoformat()} or later"
+        for n in NOTICE_PERIODS for d in [_add_business_days(today, n)]
+    )
     return (
-        "\nDate information:\n"
+        "\nDate information (already calculated; use it instead of counting days yourself):\n"
         f"- Today is {today:%A}, {today.isoformat()}.\n"
-        f"- Next week runs from Monday {monday.isoformat()} to Friday {friday.isoformat()}.\n"
-        f"- Business days of notice if requested today, not counting public holidays: "
-        f"{_business_days_between(today, monday)} for an absence starting next Monday, "
-        f"{_business_days_between(today, friday)} for one starting next Friday.\n"
+        f"- Next week runs from Monday {monday.isoformat()} to Friday {(monday + timedelta(days=4)).isoformat()}.\n"
+        f"- Calendar: {calendar}.\n"
+        "- Earliest start date for a request submitted today, not counting public holidays. An "
+        "absence starting before that date does not meet the notice period:\n"
+        f"{earliest}\n"
     )
 
 
@@ -278,6 +295,11 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
     print(f"[orchestrator] {len(tools)} tools ready, starting agent loop.", flush=True)
 
     for iteration in range(MAX_TOOL_ITERATIONS):
+        # Last round: no more tools, so the model must answer with what it has gathered.
+        last_round = iteration == MAX_TOOL_ITERATIONS - 1
+        if last_round:
+            messages.append({"role": "system", "content": "No more tool calls are available. Answer now from the "
+                             "information already gathered, and say plainly what the policies do not cover."})
         print(f"[orchestrator] iteration {iteration + 1}: calling Groq...", flush=True)
         try:
             # In a thread: the Groq client is synchronous and would block the event loop,
@@ -288,7 +310,7 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
                 model=MODEL,
                 messages=messages,
                 tools=tools,
-                tool_choice="auto",
+                tool_choice="none" if last_round else "auto",
                 max_tokens=2500,  # includes the reasoning tokens of gpt-oss models
             )
             print(f"[orchestrator] iteration {iteration + 1}: Groq responded.", flush=True)
@@ -384,7 +406,7 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
                 "content": output_text,
             })
 
-    # Safety valve: hit MAX_TOOL_ITERATIONS without a final answer.
+    # Safety valve: the model still asked for tools in the last round.
     return AgentResult(
         final_answer="I wasn't able to finish gathering the information needed to answer confidently within "
                      "the allotted tool-call budget. Please rephrase your question, or contact People "

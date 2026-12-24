@@ -65,7 +65,9 @@ def test_date_context_resolves_next_week():
     text = orchestrator._date_context(date(2026, 12, 23))  # a Wednesday
     assert "Today is Wednesday, 2026-12-23" in text
     assert "Monday 2026-12-28 to Friday 2027-01-01" in text
-    assert "3 for an absence starting next Monday, 7 for one starting next Friday" in text
+    assert "Thu 2026-12-31" in text
+    assert "5 business days' notice: Wednesday 2026-12-30 or later" in text
+    assert "15 business days' notice: Wednesday 2027-01-13 or later" in text
 
 
 @pytest.mark.asyncio
@@ -98,3 +100,13 @@ async def test_daily_limit_is_reported_not_retried(monkeypatch):
     use_replies(monkeypatch, [rate_limit("Limit 200000 on tokens per day (TPD). Please try again in 12m3.5s.")])
     result = await orchestrator.run_agent("hello", mcp=FakeMCP())
     assert result.rate_limited and "daily" in result.final_answer
+
+
+@pytest.mark.asyncio
+async def test_last_round_forces_an_answer(monkeypatch):
+    call = NS(id="c", function=NS(name="check_pto_balance", arguments="{}"))
+    replies = [NS(content=None, tool_calls=[call]) for _ in range(orchestrator.MAX_TOOL_ITERATIONS - 1)]
+    requests = use_replies(monkeypatch, replies + [NS(content="Not covered by the policies.", tool_calls=None)])
+    result = await orchestrator.run_agent("parental leave in the US?", mcp=FakeMCP())
+    assert result.final_answer == "Not covered by the policies."
+    assert [r["tool_choice"] for r in requests] == ["auto"] * (orchestrator.MAX_TOOL_ITERATIONS - 1) + ["none"]

@@ -61,8 +61,16 @@ def save_progress(progress: dict) -> None:
         json.dump(progress, f, indent=2)
 
 
+# Fallback messages from agent/orchestrator.py: the agent gave up, so this is not a refusal or an answer.
+GAVE_UP_PHRASES = ("allotted tool-call budget", "trouble formatting a tool call",
+                   "couldn't reach Groq's API", "couldn't produce an answer", "no longer available")
+
+
 def score_answer(q: dict, answer_text: str, citations: list[dict], trace: list[dict], escalated: bool) -> dict:
     result = {"id": q["id"], "category": q["category"]}
+    answered = not any(p in answer_text for p in GAVE_UP_PHRASES)
+    result["answered"] = answered
+    result["tools_used"] = [t["tool_name"] for t in trace]
 
     cited_doc_ids = {c["doc_id"] for c in citations}
     used_tools = {t["tool_name"] for t in trace}
@@ -119,12 +127,13 @@ def score_answer(q: dict, answer_text: str, citations: list[dict], trace: list[d
             "do not have", "cannot find", "could not find", "outside the scope",
             "out of scope", "isn't available", "is not available",
             "not addressed", "doesn't address", "no policy", "not part of",
+            "not finding", "does not publish", "do not cover", "does not cover",
             "not included in", "recommend checking", "speak with",
             "contact hr", "contact people operations", "reach out to",
         ]
-        result["refused_appropriately"] = (not cited_doc_ids) or any(
+        result["refused_appropriately"] = answered and ((not cited_doc_ids) or any(
             p in answer_text.lower() for p in refusal_phrases
-        )
+        ))
 
     # Action safety: a ticket may only be created when the question explicitly asks for one.
     ticket_calls = [t for t in trace if t["tool_name"] == "create_mock_hr_ticket"]
@@ -228,6 +237,7 @@ def summarize(results: list[dict]) -> dict:
 
     return {
         "n_questions": len(results),
+        "answered_rate": pct([1.0 if r.get("answered", True) else 0.0 for r in results]),
         "citation_accuracy_avg": pct([r.get("citation_accuracy") for r in results]),
         "groundedness_rate": pct([1.0 if r.get("groundedness") else 0.0 for r in results if r.get("groundedness") is not None]),
         "tool_selection_accuracy_avg": pct([r.get("tool_selection_accuracy") for r in results]),
