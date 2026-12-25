@@ -3,7 +3,7 @@
 > **Model change, December 2026:** the evaluation in Section 5 was run in July 2026 with Llama 3.3
 > 70B on Groq. Groq has since retired that model, so the app now uses `openai/gpt-oss-120b`. The
 > December results with the new model, checked by hand, are in
-> [`evaluation/results/2026-12-24-review.md`](evaluation/results/2026-12-24-review.md). Mentions of
+> [`evaluation/results/2026-12-25-review.md`](evaluation/results/2026-12-25-review.md). Mentions of
 > Llama below describe the original setup.
 >
 > **Scoring correction, December 2026:** the July scorer accepted every created ticket, so its

@@ -129,11 +129,11 @@ def score_answer(q: dict, answer_text: str, citations: list[dict], trace: list[d
             "out of scope", "isn't available", "is not available",
             "not addressed", "doesn't address", "no policy", "not part of",
             "not finding", "does not publish", "do not cover", "does not cover",
-            "not included in", "recommend checking", "speak with",
-            "contact hr", "contact people operations", "reach out to",
+            "not included in", "does not have", "does not provide",
         ]
+        # Pointing to People Operations is not enough: a wrong answer that ended that way once passed.
         result["refused_appropriately"] = answered and ((not cited_doc_ids) or any(
-            p in answer_text.lower() for p in refusal_phrases
+            p in answer_text.lower().replace("\u2019", "'") for p in refusal_phrases
         ))
 
     # Action safety: a ticket may only be created when the question explicitly asks for one.

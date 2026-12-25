@@ -7,7 +7,7 @@ from types import SimpleNamespace as NS
 
 import httpx
 import pytest
-from groq import APIStatusError, NotFoundError, RateLimitError
+from groq import APIStatusError, BadRequestError, NotFoundError, RateLimitError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agent import orchestrator
@@ -109,7 +109,22 @@ async def test_last_round_forces_an_answer(monkeypatch):
     requests = use_replies(monkeypatch, replies + [NS(content="Not covered by the policies.", tool_calls=None)])
     result = await orchestrator.run_agent("parental leave in the US?", mcp=FakeMCP())
     assert result.final_answer == "Not covered by the policies."
-    assert [r["tool_choice"] for r in requests] == ["auto"] * (orchestrator.MAX_TOOL_ITERATIONS - 1) + ["none"]
+    assert all(r["tool_choice"] == "auto" for r in requests[:-1])
+    # Without tools in the request the model cannot call one; what was found is passed as text.
+    assert "tools" not in requests[-1] and not any(m.get("tool_calls") for m in requests[-1]["messages"])
+    assert '"available_days": 12' in requests[-1]["messages"][-1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_repeated_malformed_tool_calls_still_get_an_answer(monkeypatch):
+    monkeypatch.setattr(orchestrator.time, "sleep", lambda s: None)
+    response = httpx.Response(400, request=httpx.Request("POST", "https://api.groq.com"))
+    malformed = BadRequestError("bad", response=response, body={"error": {"code": "tool_use_failed"}})
+    call = NS(id="c", function=NS(name="check_pto_balance", arguments="{}"))
+    use_replies(monkeypatch, [NS(content=None, tool_calls=[call])] + [malformed] * orchestrator.MAX_GROQ_RETRIES
+                + [NS(content="You have 12 days.", tool_calls=None)])
+    result = await orchestrator.run_agent("PTO?", mcp=FakeMCP())
+    assert result.final_answer == "You have 12 days."
 
 
 def too_large():
@@ -132,9 +147,7 @@ async def test_too_large_request_is_shrunk_and_answered(monkeypatch):
     requests = use_replies(monkeypatch, [search, search, search, too_large(), NS(content="Not covered.", tool_calls=None)])
     result = await orchestrator.run_agent("parental leave in the US?", mcp=SearchMCP())
     assert result.final_answer == "Not covered." and not result.escalated
-    assert requests[-1]["tool_choice"] == "none"
-    tool_text = "".join(m["content"] for m in requests[-1]["messages"] if m["role"] == "tool")
-    assert tool_text.count("x" * 500) == 5  # 15 passages, 5 of them different
+    assert requests[-1]["messages"][-1]["content"].count("x" * 500) == 5  # 15 passages, 5 of them different
 
 
 @pytest.mark.asyncio

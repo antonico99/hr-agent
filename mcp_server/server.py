@@ -19,7 +19,7 @@ import json
 import sys
 import asyncio
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
@@ -55,6 +55,38 @@ def _find_pto(employee_id: str) -> dict | None:
 def _find_benefits(employee_id: str) -> dict | None:
     data = _load("benefits_status.json")
     return next((b for b in data["benefits_status"] if b["employee_id"] == employee_id), None)
+
+
+WELLNESS_STIPEND_CHF = 600
+
+
+def _entitlements(emp: dict) -> dict:
+    """Benefits eligibility from the table in POL-003 Sec. 1, worked out here so the model does not have to."""
+    kind, fte = emp["employment_type"], emp["fte_percent"]
+    if kind == "fixed_term_contract":
+        start, end = (datetime.fromisoformat(emp[k]) for k in ("start_date", "contract_end_date"))
+        # The day after the end date closes the last month: 1 July to 31 December is 6 months.
+        end += timedelta(days=1)
+        months = (end.year - start.year) * 12 + end.month - start.month - (end.day < start.day)
+        health, pension, wellness = months >= 6, months >= 6 and fte >= 60, 0
+    else:
+        health, pension = fte >= 40, fte >= 60
+        wellness = round(WELLNESS_STIPEND_CHF * fte / 100) if fte >= 60 else 0
+    return {
+        "source": "POL-003 Sec. 1 and 4",
+        "health_supplement_eligible": health,
+        "pension_topup_eligible": pension,
+        "wellness_stipend_eligible": wellness > 0,
+        "wellness_stipend_annual_chf": wellness,
+    }
+
+
+def _remote_work_note(emp: dict) -> str:
+    if emp["remote_eligible"]:
+        return "Remote-eligible: POL-002 Sec. 1-3 apply."
+    return ("On-site role, not remote-eligible: an ongoing or multi-week remote stay is not available under POL-002 Sec. 1-3, "
+            "in any canton or country. Exceptions: single days at manager discretion (Sec. 11), or a temporary "
+            "arrangement for documented medical or caregiving reasons (Sec. 10).")
 
 
 TOOLS = [
@@ -196,7 +228,7 @@ def _dispatch(name: str, args: dict) -> dict:
         emp = _find_employee(args["employee_id"])
         if not emp:
             return {"error": f"No employee found with id {args['employee_id']}"}
-        return emp
+        return emp | {"remote_work_note": _remote_work_note(emp), "benefits_entitlement": _entitlements(emp)}
 
     if name == "check_pto_balance":
         pto = _find_pto(args["employee_id"])
@@ -208,7 +240,8 @@ def _dispatch(name: str, args: dict) -> dict:
         ben = _find_benefits(args["employee_id"])
         if not ben:
             return {"error": f"No benefits record found for employee {args['employee_id']}"}
-        return ben
+        # "enrolled" and "eligible" can differ, e.g. when a benefit has not been elected yet.
+        return ben | {"benefits_entitlement": _entitlements(_find_employee(args["employee_id"]))}
 
     if name == "create_mock_hr_ticket":
         if not args.get("user_confirmed"):

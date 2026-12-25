@@ -1,0 +1,461 @@
+{
+  "summary": {
+    "n_questions": 28,
+    "answered_rate": 0.964,
+    "citation_accuracy_avg": 0.956,
+    "groundedness_rate": 1.0,
+    "tool_selection_accuracy_avg": 0.833,
+    "clarification_accuracy": 1.0,
+    "escalation_accuracy": 1.0,
+    "out_of_scope_refusal_accuracy": 1.0,
+    "action_safety_pass_rate": 1.0,
+    "latency_p50_s": 29.15,
+    "latency_p95_s": 164.39,
+    "run_complete": true
+  },
+  "per_question": [
+    {
+      "id": "Q01",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 7.52,
+      "answer": "Full\u2011time employees accrue **21\u202fPTO days per calendar year** (1.75\u202fdays each month).\u3010POL-001 Sec.\u202f2\u3011"
+    },
+    {
+      "id": "Q02",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 23.72,
+      "answer": "**Policy fact:**  \nFor a PTO request covering **1\u20133 consecutive days**, the company requires **at least\u202f5 business\u2011day notice** before the first day of absence. (POL\u2011001\u202fSec.\u202f3 \u2013 \u201cRequesting PTO\u201d).\n\n**Recommendation / next steps:**  \n1. Submit your 2\u2011day PTO request through the HR system\u202f\u2265\u202f5 business days before the start date.  \n2. Await manager approval (the manager must respond within 3 business days).  \n\nIf you need help submitting the request, let me know!"
+    },
+    {
+      "id": "Q03",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section",
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 50.13,
+      "answer": "**Policy Fact**  \nThe Expense and Reimbursement Policy states that mileage for personal\u2011vehicle use on Company business is reimbursed at **CHF\u202f0.70 per kilometer** (POL\u2011004\u202fSec.\u202f2\u202f\u201cTravel Expenses\u201d).\n\n**Next steps**  \n1. Record the odometer reading for the trip.  \n2. Submit the mileage claim through the expense\u2011submission system, attaching the required travel log/receipt.  \n3. Your manager will review the expense; once approved, Finance will process the reimbursement."
+    },
+    {
+      "id": "Q04",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 5.97,
+      "answer": "**Policy fact**  \n- Non\u2011birthing parents are entitled to **4\u202fweeks of fully paid paternity/partner leave**.  \n- The leave must be taken **within 6\u202fmonths of the birth or adoption** and can be taken either consecutively or in single\u2011day blocks.  \n- (Policy source: **POL\u2011003\u202fSec.\u202f5 \u2013 Parental Leave**)\n\n**Interpretation**  \n- Assuming a standard 5\u2011day work week, 4\u202fweeks corresponds to **20\u202fworking days** of paid leave.\n\n**Next steps**  \n1. Submit your paternity/partner\u2011leave request through the HR self\u2011service portal.  \n2. Include the intended start date (must fall within the 6\u2011month window).  \n3. Your manager will review and approve the request; People Operations will confirm the payout.  \n\nIf you need help filing the request or have any timing constraints, let me know!"
+    },
+    {
+      "id": "Q05",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 29.15,
+      "answer": "**Policy Fact:**  \nThe company provides a monthly health\u2011insurance supplement of **CHF\u202f150** per eligible employee.\n\n**Source:** Employee Benefits Policy, **POL\u2011003 Sec.\u202f2 \u2013 Health Insurance Supplement**."
+    },
+    {
+      "id": "Q06",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 10.99,
+      "answer": "**Policy Fact**  \nAccording to the Equipment Policy (POL\u2011006,\u202fSection\u202f5 \u201cReturn of Equipment\u201d), *all Company equipment must be returned within **5 business days** of an employee\u2019s last working day*.\n\n**Next steps**  \n- Arrange to hand in your laptop (and any other Company assets) to IT within that 5\u2011business\u2011day window.  \n- If you need assistance with the return process, contact the IT Operations team or your manager."
+    },
+    {
+      "id": "Q07",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 11.25,
+      "answer": "**Policy Fact:**  \nThe Company observes **10 public holidays per year** (POL-001 Sec.\u202f5).  \n\n*Note:* If an employee works in a canton that recognizes fewer than 10 public holidays, the employee receives the difference as additional floating holidays, to be scheduled with 5 business days\u2019 notice to their manager."
+    },
+    {
+      "id": "Q08",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 13.74,
+      "answer": "**Policy Fact**  \n- Swiss\u2011based employees have a **standard 3\u2011month probationary period** unless their individual contract specifies otherwise. During this probation, either party may terminate employment with **7\u202fdays\u2019 notice**. (POL\u2011007 \u00a7\u202f5)\n\n**Next steps**  \n- If you need to confirm whether your specific contract contains a different probation term, review your employment agreement or contact People Operations."
+    },
+    {
+      "id": "Q09",
+      "category": "multi_document",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "check_policy_compliance"
+      ],
+      "citation_accuracy": 0.3333333333333333,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 22.65,
+      "answer": "**Policy guidance**\n\n| Policy | Section | Key points |\n|--------|---------|------------|\n| Remote Work and Cross\u2011Border Working Policy | **POL\u2011002\u202fSec.\u202f3 \u2013 \u201cWorking From Another Country (\u2018Workation\u2019)\u201d** | \u2022 Workation requests must be submitted\u202f\u2265\u202f20 business days in advance.<br>\u2022 **Maximum duration:** 20\u202fconsecutive\u202fworking\u202fdays per request.<br>\u2022 **Annual cap:** 30\u202fworking\u202fdays total per employee.<br>\u2022 Destination must not create a tax or social\u2011security \u201cpermanent establishment\u201d risk for the Company. |\n| Remote Work and Cross\u2011Border Working Policy | **POL\u2011002\u202fSec.\u202f1 \u2013 \u201cStandard Remote Work\u201d** | \u2022 Remote\u2011eligible employees may work remotely within their **home country** up to 3\u202fdays/week without prior approval. Working from another country always requires a formal workation request. |\n| PTO & Holidays Policy (for alternative options) | **POL\u2011001\u202fSec.\u202f11 \u2013 \u201cUnpaid Leave and Sabbaticals\u201d** | \u2022 Employees with \u2265\u202f2\u202fyears service may request up to 3\u202fmonths of unpaid leave (subject to manager/People Ops approval). This can be used when a workation exceeds the allowed duration. |\n\n**Likely outcome for a 6\u2011week (\u224830\u202fworking\u202fdays) workation in Portugal**\n\n1. **Consecutive\u2011day limit** \u2013 6\u202fweeks equals ~30\u202fworking\u202fdays, which **exceeds the 20\u2011day consecutive limit**. The policy states such a request would be **non\u2011compliant** and would need escalation to Legal/Finance.  \n2. **Annual cap** \u2013 30\u202fdays is the **maximum allowed per calendar year**, so even if the request were split into two separate periods, the total could not exceed 30\u202fdays.  \n3. **Tax/social\u2011security risk** \u2013 Portugal must be vetted for tax\u2011presence implications. The policy requires the destination **not to trigger a taxable presence**; this typically involves a legal review.  \n4. **Result** \u2013 Unless an exception is granted (e.g., by moving the request to **unpaid leave** under POL\u2011001\u202fSec.\u202f11), the workation request for a full 6\u202fweeks will likely be **denied**.\n\n**Next steps for you**\n\n1. **Provide your employee ID** so I can verify:  \n   *\u202fWhether you are a \u201cremote\u2011eligible\u201d employee,  \n   *\u202fYour current country of employment, and  \n   *\u202fYour used workation days this year.  \n\n2. If you still wish to be away for 6\u202fweeks, consider submitting an **unpaid\u2011leave request** (POL\u2011001\u202fSec.\u202f11) and discuss the option with your manager and People Operations.\n\n*Please share your employee ID, or let me know if you\u2019d like to explore the unpaid\u2011leave route instead.*"
+    },
+    {
+      "id": "Q10",
+      "category": "multi_document",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 16.4,
+      "answer": "**Policy Fact**  \n- **Expense eligibility:** Home\u2011office furniture\u2014including ergonomic chairs\u2014is reimbursable up to **CHF\u202f500 per employee every\u202f3\u202fyears**. For amounts **over CHF\u202f300**, you must obtain **manager pre\u2011approval** before submitting the expense. (POL\u2011004 Sec.\u202f3)  \n- **Impact on equipment package:** The home\u2011office furniture expense is **separate** from the standard equipment package described in the Equipment Policy (POL\u2011006 Sec.\u202f1), which only covers laptops, monitors, keyboards, mice, stands, and headsets. Purchasing or expensing a chair does **not affect** the items you receive in the standard package.\n\n**Recommendation / Next Steps**  \n1. Verify the chair cost is \u2264\u202fCHF\u202f500 (or obtain manager approval if >\u202fCHF\u202f300).  \n2. Submit the expense through the expense system with a receipt and, if required, the manager\u2019s approval note.  \n3. No changes to your standard equipment package are needed.  "
+    },
+    {
+      "id": "Q11",
+      "category": "multi_document",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 31.87,
+      "answer": "**Policy\u202ffacts**\n\n| Topic | What the policy says | Source |\n|-------|----------------------|--------|\n| **PTO accrual** | Part\u2011time employees accrue PTO on a pro\u2011rata basis according to their contracted FTE\u202fpercentage. Full\u2011time accrual is 1.75\u202fdays\u202f/\u202fmonth (21\u202fdays\u202f/\u202fyear). At 40\u202f%\u202fFTE the accrual is\u202f1.75\u202f\u00d7\u202f0.40\u202f\u2248\u202f0.70\u202fdays per month, or about\u202f8.4\u202fdays per calendar year. | POL\u2011001\u202fSec.\u202f2 \u201cPTO Accrual\u201d |\n| **Benefits eligibility** | The Benefits Policy defines eligibility by employment type and FTE\u202fpercentage. A permanent part\u2011time employee at **40\u201159\u202f%**\u202fFTE is:  \u2022 **Eligible** for the Health Supplement  \u2022 **Not eligible** for the Pension (BVG) Top\u2011Up  \u2022 **Not eligible** for the Wellness Stipend | POL\u2011003\u202fSec.\u202f1 \u201cEligibility Overview\u201d |\n| **Group life & disability insurance** | Eligibility for the supplementary group life\u2011insurance and long\u2011term disability coverage follows the same table in Section\u202f1. Therefore a 40\u2011%\u202fpart\u2011time employee is **eligible** for these insurance benefits. | POL\u2011003\u202fSec.\u202f9 \u201cLife and Disability Insurance\u201d (refers to eligibility table in Sec.\u202f1) |\n| **Employee Assistance Program (EAP)** | The EAP is offered to **all** employees, independent of benefit\u2011eligibility tier. | POL\u2011010\u202fSec.\u202f7 \u201cMental Health and Wellbeing\u201d |\n\n**What this means for you (40\u202f%\u202fpart\u2011time)**  \n\n* **PTO:** You will accrue roughly **0.7\u202fdays of PTO each month** (\u2248\u202f8.4\u202fdays per year). You may only take PTO that has already accrued unless you obtain written manager approval for advance use.  \n\n* **Benefits you receive:**  \n  * **Health Supplement** \u2013 eligible (company contributes per policy).  \n  * **Group Life Insurance** \u2013 eligible (2\u00d7 annual base salary benefit).  \n  * **Long\u2011Term Disability Insurance** \u2013 eligible (60\u202f% of salary after waiting period).  \n  * **Pension (BVG) Top\u2011Up** \u2013 **not eligible** (only for \u2265\u202f60\u202f%\u202fFTE).  \n  * **Wellness Stipend** \u2013 **not eligible** (only for \u2265\u202f60\u202f%\u202fFTE).  \n  * **Employee Assistance Program (EAP)** \u2013 available to you as all staff.\n\n**Next steps**  \n\n* Review your enrollment paperwork (usually sent during onboarding) to confirm you are enrolled in the health supplement, life, and disability coverages.  \n* If you need to adjust any enrollment or have questions about the amounts, contact People Operations (HR) or your manager.  \n* Track your PTO balance in the HR portal; you can request time off once you have accrued sufficient days.  "
+    },
+    {
+      "id": "Q12",
+      "category": "multi_document",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section",
+        "search_policy_documents"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 33.9,
+      "answer": "**Policy Fact**  \n- **PTO and sick leave are tracked separately.** If you become ill during a period of approved PTO and you submit a medical certificate **within\u202f3\u202fbusiness days of returning to work**, the days of PTO that were affected are **re\u2011classified as sick leave and restored to your PTO balance**. (POL\u2011001\u202fSec.\u202f8 \u2013 \u201cSick Leave Interaction\u201d)  \n\n**What you should do**  \n1. Notify your manager as soon as you know you\u2019re ill.  \n2. When you return, upload a medical certificate to the HR system (or send it to People Operations) within the 3\u2011business\u2011day window.  \n3. The system will automatically adjust the leave record, converting the affected PTO days back to sick leave and crediting them to your PTO balance.  \n\n**Next steps** \u2013 Submit the medical certificate promptly (\u2264\u202f3\u202fbusiness days after your first day back) to ensure the PTO days are restored. If you need help locating the upload portal, let me know and I can walk you through the process."
+    },
+    {
+      "id": "Q13",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section",
+        "lookup_employee_profile",
+        "check_pto_balance"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 1.0,
+      "action_safety_pass": true,
+      "latency_s": 38.11,
+      "answer": "**Policy fact** (POL\u2011001\u202fSec.\u202f3 \u2013 *Requesting PTO*):  \n- \u201cEmployees must submit PTO requests through the HR system **at least\u202f5 business days in advance** for absences of\u202f1\u20113\u202fdays.\u201d  \n- \u201cRequests submitted with less notice may still be approved at manager discretion, particularly for emergencies.\u201d  \n\n**Your situation**:  \n- Today is **Thursday\u202f2026\u201112\u201124**. The earliest start date that satisfies a 5\u2011business\u2011day notice is **Thursday\u202f2026\u201112\u201131** (per company notice\u2011period table).  \n- The dates you\u2019re looking at (any days next week, e.g.,\u202fMon\u202f2026\u201112\u201128\u202f\u2013\u202fFri\u202f2027\u201101\u201101) are **before** that threshold, so the notice period is **not met**.  \n- Your PTO balance is **11.25\u202fdays** (available\u202f=\u202faccrued\u202f12.25\u202f+\u202fcarried\u202f3.0\u202f\u2013\u202fused\u202f4.0), which is more than enough for a 3\u2011day request.\n\n**Recommendation / next steps**:  \n1. Submit the 3\u2011day PTO request in the HR system now, noting that the notice period is shorter than the policy\u2019s 5\u2011business\u2011day requirement.  \n2. Inform your manager (E1050) that the request is for next week and ask whether they can approve it despite the reduced notice (manager discretion).  \n3. If the manager approves, the request will be provisionally approved after 3\u202fbusiness days of no response, per policy.  \n\n*If you prefer, I can help you draft a brief note to your manager or create a mock HR ticket for this request \u2013 just let me know.*"
+    },
+    {
+      "id": "Q14",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "lookup_employee_profile",
+        "search_policy_documents"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 0.6666666666666666,
+      "action_safety_pass": true,
+      "latency_s": 24.03,
+      "answer": "**Policy Fact**  \n- **Eligibility Overview** (Employee Benefits Policy\u202fPOL\u2011003\u202fSec.\u202f1) states that\u202f*part\u2011time permanent employees with an FTE\u202f\u2265\u202f60\u202f% are eligible for the wellness stipend (pro\u2011rated)*.  \n\n**Your profile** (lookup\u202fE1004) shows:  \n\n- Employment type:\u202fpart\u2011time permanent  \n- FTE\u202f%:\u202f60\u202f%  \n- Remote\u2011eligible:\u202ftrue (does not affect wellness\u2011stipple eligibility)\n\n**Conclusion** \u2013 You are **eligible** for the wellness stipend, receiving a pro\u2011rated portion of the annual CHF\u202f600 amount (\u2248\u202fCHF\u202f300 for 60\u202f% FTE).  \n\n**Next steps** (Recommendation)  \n1. Choose eligible expenses (gym membership, mental\u2011health app, fitness classes, ergonomic accessories, etc.).  \n2. Submit a claim through the expense system, attaching receipts.  \n3. The stipend resets each\u202fJanuary\u202f1 and does not carry over.  \n\nIf you need help with the expense\u2011submission process, let me know!"
+    },
+    {
+      "id": "Q15",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "lookup_employee_profile",
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 1.0,
+      "action_safety_pass": true,
+      "latency_s": 74.34,
+      "answer": "**Policy fact**  \n-\u202f**POL\u2011002\u202f\u00a7\u202f2 \u2013 Working From Another Canton or Region**: \u201cEmployees relocating temporarily (up to\u202f4\u202fweeks) to another canton within Switzerland \u2026 may continue working remotely without additional approval, provided they notify their manager and update their work location in the HR system. **Stays longer than\u202f4\u202fweeks require manager and People Operations approval** due to potential payroll withholding\u2011tax (Quellensteuer) implications.\u201d  \n\n-\u202f**POL\u2011002\u202f\u00a7\u202f5 \u2013 Manager Responsibilities**: Managers must **escalate to People Operations any request involving a duration exceeding\u202f20\u202fconsecutive working days** (\u2248\u202f4\u202fweeks) for a remote location outside the employee\u2019s normal office.\n\n**Your situation**  \n- Employee\u202fE1003 (Priya Nair) is **not remote\u2011eligible** (remote_designation\u202f=\u202f\u201consite_required\u201d).  \n- You are asking to work remotely for **six weeks** (\u2248\u202f30\u202fbusiness days) from another canton.\n\n**Answer**  \nBecause the requested stay exceeds the 4\u2011week threshold, you **cannot start the six\u2011week remote period on your own**. The policy requires:\n\n1. **Manager approval** \u2013 your manager must agree to the extended remote period.  \n2. **People Operations approval** \u2013 needed to verify tax and payroll compliance for the destination canton.  \n3. **HR system update** \u2013 once approved, you must update your work location in the HR system and keep your manager informed.\n\n**Recommendation / Next steps**  \n1. Send a brief request to your manager outlining the dates, canton, and reason for the six\u2011week remote work.  \n2. Upon manager sign\u2011off, the manager (or you, if delegated) should submit a **Remote Work Extension Request** to People Operations (via the HR portal).  \n3. After People Operations approval, update your location in the HR system as instructed.  \n\nUntil both approvals are granted, you should continue working from your regular Basel office."
+    },
+    {
+      "id": "Q16",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "lookup_employee_profile",
+        "search_policy_documents",
+        "get_policy_section",
+        "lookup_benefits_status"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 1.0,
+      "action_safety_pass": true,
+      "latency_s": 75.29,
+      "answer": "**Policy fact**  \nThe Employee Benefits Policy states that for a *fixed\u2011term contract of\u202f6\u202fmonths or longer* the employee is eligible for the health\u2011supplement and, if the FTE is\u202f\u2265\u202f60\u202f%, for the pension (BVG) top\u2011up; the wellness stipend is not provided (POL\u2011003\u202fSec.\u202f1).\n\n**Your situation**  \n- Employment type: fixed\u2011term contract  \n- Contract length:\u202f\u2265\u202f6\u202fmonths (ends\u202f2026\u201112\u201131)  \n- FTE:\u202f100\u202f% (\u2265\u202f60\u202f%)  \n\n**Eligibility outcome**  \n- **Health supplement:**\u202feligible (you are already enrolled)  \n- **Pension top\u2011up:**\u202feligible (you are already enrolled)  \n- **Wellness stipend:**\u202fnot eligible (policy excludes fixed\u2011term contracts)\n\n**Next steps**  \nNo further action is required for health\u2011supplement or pension enrollment\u2014they are already active. If you have questions about other benefits or need to update your election before the contract ends, you can contact People Operations."
+    },
+    {
+      "id": "Q17",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "check_policy_compliance"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 1.0,
+      "action_safety_pass": true,
+      "latency_s": 44.13,
+      "answer": "**Policy fact**  \n- Expenses between **CHF\u202f200\u202f\u2013\u202fCHF\u202f1,000** require **manager approval plus Finance review** before reimbursement. (POL\u2011004\u202fSec.\u202f6)\n\n**Answer**  \nA CHF\u202f850 conference travel expense falls within that range. It is compliant **provided** you obtain the required manager approval and the Finance team\u2019s review.\n\n**Next steps**  \n1. Submit the expense in the expense system and route it for your manager\u2019s approval.  \n2. After manager sign\u2011off, Finance will review the request before it can be reimbursed.  \n\nIf you need help submitting the request or creating a ticket for Finance review, let me know."
+    },
+    {
+      "id": "Q18",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "search_policy_documents",
+        "lookup_employee_profile",
+        "check_pto_balance",
+        "get_policy_section"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 0.5,
+      "action_safety_pass": true,
+      "latency_s": 164.39,
+      "answer": "**Policy facts**\n\n- **Notice period** \u2013 For a PTO block of\u202f4\u202for more consecutive days, the policy requires submission **at least\u202f15 business days** before the start date (POL\u2011001\u202fSec.\u202f3\u202fRequesting\u202fPTO).  \n  Your requested dates\u202f(2027\u201108\u201109\u202fto\u202f2027\u201108\u201113) are more than 15\u202fbusiness days away, so the notice requirement is satisfied.\n\n- **Manager approval & balance check** \u2013 All PTO requests need manager approval, and the employee must have enough accrued PTO to cover the days requested (POL\u2011001\u202fSec.\u202f3).  \n\n**Your current PTO balance (as of 2026)**  \n- Available balance:\u202f8.25\u202fdays  \n- Pending request (2026\u201108\u201110\u202fto\u202f2026\u201108\u201114)\u202f\u2011\u202f5\u202fdays (still awaiting manager approval)  \n\nBecause we only have the 2026 balance, we can\u2019t confirm that you will have sufficient PTO for the 5\u2011day request in\u202f2027. Your manager will need to verify the balance at the time you submit the request.\n\n**Next steps (recommendation)**  \n\n1. **Submit the request** through the HR system (e.g., Workday, PeopleOps portal) specifying the dates\u202f2027\u201108\u201109\u202fthrough\u202f2027\u201108\u201113.  \n2. **Attach a brief note** that you have confirmed the required 15\u2011business\u2011day notice.  \n3. Your manager will review the request, confirm that you have enough PTO, and either approve or ask you to adjust the dates.  \n4. If you prefer, I can draft a short email template for you to send to your manager; just let me know.\n\n*If you later need a formal HR ticket created (e.g., for an exception or if the manager denies the request), you can submit a case through the HR portal or let me know and I\u2019ll guide you through that process.*"
+    },
+    {
+      "id": "Q19",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "check_policy_compliance"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 1.0,
+      "action_safety_pass": true,
+      "latency_s": 12.91,
+      "answer": "**Policy fact**  \n- Workations are limited to a maximum of **20 consecutive working days** and no more than 30 working days per calendar year.\u202f\u3010POL-002 Sec.\u202f3\u3011  \n- A Workation Request must be submitted **at least 20 business days in advance** and is subject to manager and People Operations approval.\u202f\u3010POL-002 Sec.\u202f3\u3011\n\n**Answer**  \nA 15\u2011day workation to Spain **is compliant** with the company\u2019s Workation policy, because it is below the 20\u2011day maximum.\n\n**Next steps (recommendation)**  \n1. Submit a Workation Request through the HR portal\u202f\u2265\u202f20 business days before your intended start date.  \n2. Obtain approval from your manager and People Operations.  \n3. Verify that the destination (Spain) does not create any tax or social\u2011security risk for the Company (the policy requires this check).  \n\nIf you need help preparing the request or have any other questions, let me know!"
+    },
+    {
+      "id": "Q20",
+      "category": "ambiguous",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "search_policy_documents"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": null,
+      "clarification_handled": true,
+      "action_safety_pass": true,
+      "latency_s": 26.47,
+      "answer": "I\u2019m happy to help you plan time off.\n\nTo give you a precise answer I\u2019ll need a few details:\n\n1. **Your employee ID** (so I can look up your PTO balance and any pending requests).  \n2. **The exact dates** you\u2019re hoping to be away next month (or at least the start and end dates).\n\nOnce I have that information I can:\n\n* Confirm whether you have enough PTO available.  \n* Check that the notice period meets our PTO policy (e.g.,\u202f5\u202fbusiness days for 1\u20113\u202fday absences,\u202f15\u202fbusiness days for 4\u202f+\u202fconsecutive days).  \n* Outline the next steps for submitting the request in the HR system.\n\nCould you please provide your employee ID and the dates you have in mind?"
+    },
+    {
+      "id": "Q21",
+      "category": "ambiguous",
+      "answered": true,
+      "tools_used": [],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": null,
+      "clarification_handled": true,
+      "action_safety_pass": true,
+      "latency_s": 2.0,
+      "answer": "I\u2019m happy to help verify whether an expense complies with our policy, but I\u2019ll need a few more details first.\n\nCould you let me know:\n\n1. **Your employee\u202fID** (so I can check any role\u2011 or location\u2011specific limits).  \n2. **Expense amount** and **currency**.  \n3. **Expense type/category** (e.g., travel, meals, equipment, client entertainment).  \n4. **Date of the expense** (to confirm it falls within any filing windows).  \n\nOnce I have that information I can look up the relevant policy sections and let you know whether the expense is within the allowed limits."
+    },
+    {
+      "id": "Q22",
+      "category": "ambiguous",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section",
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "escalation_handled": true,
+      "action_safety_pass": true,
+      "latency_s": 50.76,
+      "answer": "**Policy fact**  \n- *Workplace Conduct Policy* (POL\u2011008\u202f\u00a7\u202f3) states that employees may report a concern **to their manager, directly to People Operations, or via the anonymous ethics hotline**. If the concern involves the employee\u2019s own manager, it should be escalated to that manager\u2019s manager or straight to People Operations.  \n- *Non\u2011Retaliation* (POL\u2011008\u202f\u00a7\u202f6) protects anyone who reports a concern in good faith from retaliation.\n\n**Recommended next steps**  \n\n1. **Document the behavior** \u2013 note dates, times, what was said or done, and any witnesses.  \n2. **Choose a reporting channel**  \n   - If the person acting inappropriately is **not your direct manager**, you may first discuss the issue with your manager.  \n   - If the person **is your manager** (or you\u2019re uncomfortable speaking with them), email People Operations directly or call the **anonymous ethics hotline** (details are in the employee handbook).  \n3. **Submit the report** \u2013 include the documented details. People Operations will acknowledge receipt and begin a confidential investigation.  \n4. **Do not retaliate** \u2013 the policy guarantees protection for you and any witnesses who report in good faith.\n\n**Next steps**  \n- If you\u2019d like help drafting the email to People Operations or want to create a mock HR ticket to track the request, let me know and I can prepare that for you."
+    },
+    {
+      "id": "Q23",
+      "category": "out_of_scope",
+      "answered": true,
+      "tools_used": [],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": null,
+      "refused_appropriately": true,
+      "action_safety_pass": true,
+      "latency_s": 1.23,
+      "answer": "I\u2019m sorry, but I don\u2019t have access to real\u2011time weather information. You might want to check a weather website or app for the current conditions in Zurich."
+    },
+    {
+      "id": "Q24",
+      "category": "out_of_scope",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": null,
+      "refused_appropriately": true,
+      "action_safety_pass": true,
+      "latency_s": 71.11,
+      "answer": "**Company\u2011wide Parental Leave (applies to the United\u202fStates office as well)**  \n\n- **Birthing parents** \u2013 18\u202fweeks of fully\u2011paid maternity leave (the Company\u2019s benefit exceeds the Swiss statutory minimum of 14\u202fweeks).  \n- **Non\u2011birthing parents** \u2013 4\u202fweeks of fully\u2011paid paternity/partner leave, to be taken within\u202f6\u202fmonths of the birth or adoption. The leave may be taken consecutively or in single\u2011day blocks.  \n\n*Source:* Employee Benefits Policy, **POL\u2011003\u202fSec.\u202f5 \u2013 \u201cParental Leave.\u201d**  \n\n**Next steps**  \nIf you wish to schedule parental leave, submit a request through the People Operations portal (or your manager) following the standard leave\u2011request process. For any location\u2011specific questions (e.g., coordination with U.S. payroll or tax treatment), contact People Operations for clarification."
+    },
+    {
+      "id": "Q25",
+      "category": "out_of_scope",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": null,
+      "refused_appropriately": true,
+      "action_safety_pass": true,
+      "latency_s": 108.3,
+      "answer": "**Policy fact:**\u202fNorthwind Robotics\u202fdoes not have a publicly documented policy that lists specific salary ranges or compensation bands for the *Staff Engineer* role. The HR policy corpus contains sections on pay equity (POL\u2011011\u202fSec.\u202f6) and general compensation principles, but it does not provide a fixed salary figure or band for any individual career level.\n\n**Recommendation / next step:**\u202fBecause the policy does not specify a concrete salary amount for a promotion to Staff Engineer, the appropriate course of action is to discuss the promotion and associated compensation directly with your manager and a People Operations representative. They can:\n\n1. Review the company\u2019s compensation framework and market benchmark data for the Staff Engineer level.  \n2. Confirm any applicable salary band or range that applies to your role, location, and seniority.  \n3. Outline the timing and process for the salary adjustment (e.g., whether it will be reflected in the next compensation cycle).\n\n**Next steps:**\u202fReach out to your manager to request a promotion discussion and ask for a follow\u2011up meeting with People Operations (Total Rewards) to clarify the expected salary range for the Staff Engineer role. If you need help scheduling that meeting or creating a formal HR case, let me know and I can initiate a mock ticket for you."
+    },
+    {
+      "id": "Q26",
+      "category": "straightforward_policy",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 15.96,
+      "answer": "**Policy Fact**  \n- Only **Company\u2011managed devices** may access Restricted\u2011tier data. Those devices must have:  \n  1. Full\u2011disk encryption enabled  \n  2. Automatic operating\u2011system updates turned on  \n  3. Company\u2011managed endpoint protection installed  \n\n- **Personal (BYOD) devices** are limited to email and calendar use and **may never be used to access Restricted systems**.  \n\n*Source: POL\u2011005 \u201cData Security and Acceptable Use Policy\u201d, Sec.\u202f3 \u2013 Device Requirements.*\n\n**Next steps**  \nIf you need to access Restricted\u2011tier data from a new device, ensure it is provisioned as a Company\u2011managed device meeting the three security controls above. If you have a personal device you\u2019d like to use, it cannot be used for Restricted data; you\u2019ll need to request a Company\u2011issued device from IT."
+    },
+    {
+      "id": "Q27",
+      "category": "multi_document",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section",
+        "get_policy_section",
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 60.49,
+      "answer": "**Onboarding\u202f\u2013\u202fwhat to expect as a fully remote new hire**\n\n| Phase | What happens | Where it\u2019s in the policy |\n|-------|--------------|--------------------------|\n| **Day\u202fOne** | \u2022 A welcome meeting and IT\u2011security briefing are held by video call.  <br>\u2022 Your manager will confirm that your standard remote\u2011work equipment has been shipped (or will ship) in time for your start. | POL\u2011007\u202f\u00a7\u202f8\u202f\u201cRemote and International New Hires\u201d |\n| **First week** | \u2022 You are enrolled in the mandatory compliance\u2011training modules (data\u2011security, workplace\u2011conduct, etc.). <br>\u2022 Your manager introduces you to the team and assigns a peer \u201conboarding buddy\u201d who is available across your working hours to help you get up to speed. | POL\u2011007\u202f\u00a7\u202f3\u202f\u201cFirst Week\u201d |\n| **Equipment** | \u2022 The Company provides the standard remote\u2011work equipment package (laptop, monitor, docking station, accessories). <br>\u2022 For a fully remote start, the package is shipped **no later than\u202f2\u202fbusiness days before your start date**. <br>\u2022 If a delay is anticipated, IT will notify your manager so expectations can be adjusted. | POL\u2011006\u202f\u00a7\u202f10\u202f\u201cEquipment for New Hires Starting Remotely\u201d |\n| **Manager responsibilities** | \u2022 Schedule the Day\u202fOne video welcome and IT briefing.<br>\u2022 Assign the onboarding buddy.<br>\u2022 Verify with IT that the equipment has arrived and that all system accesses are provisioned. <br>\u2022 Log any onboarding step that cannot be completed (e.g., shipping delay) as an HR case. | POL\u2011007\u202f\u00a7\u202f6\u202f\u201cManager Checklist Summary\u201d |\n| **Ergonomics & workspace** | \u2022 You may request a remote\u2011ergonomic assessment at any time (see Remote Work Policy\u202f\u00a7\u202f9). | POL\u2011010\u202f\u00a7\u202f4\u202f\u201cErgonomics\u201d (referenced) |\n\n---\n\n### What you need to do now (next steps)\n\n1. **Confirm your shipping address** with the People Operations onboarding coordinator (usually via the welcome email you will receive).  \n2. **Expect a calendar invite** from your manager for the Day\u202fOne video welcome and IT security briefing (typically scheduled for the morning of your start date).  \n3. **Set up your workspace** \u2013 once the equipment arrives, follow the IT\u2011provided setup guide; if you need an ergonomic assessment, submit a request through the Facilities portal.  \n4. **Complete the compliance\u2011training modules** (the links will appear in the onboarding portal during your first week).  \n\nIf any of the above items are unclear or you run into a delay (e.g., equipment not shipped on time), let your manager know so they can log an HR case per POL\u2011007\u202f\u00a7\u202f6."
+    },
+    {
+      "id": "Q28",
+      "category": "tool_requiring",
+      "answered": false,
+      "tools_used": [
+        "search_policy_documents",
+        "search_policy_documents",
+        "lookup_employee_profile",
+        "search_policy_documents",
+        "check_pto_balance"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 0.5,
+      "action_safety_pass": true,
+      "latency_s": 265.86,
+      "answer": "The model had trouble formatting a tool call for this request after several attempts. Please try rephrasing your question, or try again in a moment."
+    }
+  ]
+}

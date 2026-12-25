@@ -17,25 +17,27 @@ An **agentic RAG assistant that answers HR questions and checks them against com
 - **Safety in code, not only in the prompt:** the ticket tool itself refuses to run without explicit user confirmation.
 - **No agent framework:** a small hand-written tool loop with retries, timeouts and clear error messages.
 - **Runs in 512 MB:** embeddings use ONNX instead of PyTorch, after the first version ran out of memory in production.
-- **Honest engineering log:** [20 real issues and their root causes](ai-tooling.md), from event-loop blocking to a retired model.
+- **Honest engineering log:** [21 real issues and their root causes](ai-tooling.md), from event-loop blocking to a retired model.
 
 ## Evaluation
 
 28 questions covering policy lookups, multi-document questions, tool use, ambiguous requests and out-of-scope requests:
 
-| Metric | Llama 3.3 70B, July 2026 | gpt-oss-120b, December 2026 |
-|---|---|---|
-| Citation accuracy | 0.82 | **0.96** |
-| Groundedness (cites a source) | 0.87 | **1.00** |
-| Tool selection accuracy | **0.90** | 0.67 |
-| Asks for missing information | 1.00 | 1.00 |
-| Escalates sensitive questions | 1.00 | 1.00 |
-| Declines out-of-scope questions | 2 of 3 | 2 of 3 |
-| Latency p50 / p95 | 16.6 s / 35.8 s | 23.3 s / 83.3 s (includes free-tier rate-limit waits) |
+| Metric | Llama 3.3 70B, July 2026 | gpt-oss-120b, 24 Dec 2026 | gpt-oss-120b, 25 Dec 2026 |
+|---|---|---|---|
+| **Main answer correct, checked by hand** | not checked | 22 of 27 | **24 of 28** |
+| of these, without any wrong or missing detail | not checked | 18 | **21** |
+| Citation accuracy | 0.82 | 0.96 | 0.96 |
+| Groundedness (cites a source) | 0.87 | 1.00 | 1.00 |
+| Tool selection accuracy | 0.90 | 0.67 | 0.83 |
+| Asks for missing information | 1.00 | 1.00 | 1.00 |
+| Escalates sensitive questions | 1.00 | 1.00 | 1.00 |
+| Declines out-of-scope questions | 2 of 3 | 2 of 3 | 2 of 3 |
+| Latency p50 / p95 | 16.6 s / 35.8 s | 23.3 s / 83.3 s | 29.2 s / 164.4 s |
 
-The two runs are not a pure model comparison: the corpus, prompt and embedding runtime also changed.
+The December latencies include waiting for the free tier's per-minute limit. July and December are not a pure model comparison: the corpus, prompt and embedding runtime also changed.
 
-**The automatic scores missed real errors.** Checking every December answer against the policies gave 22 of 27 correct main answers, 4 of them with a wrong or unsupported detail. The [review](evaluation/results/2026-12-24-review.md) lists each failure and its fix, including two mistakes in the test set itself. The fixes are in the current version, but the evaluation has not been repeated since. Method and limits: [design and evaluation](design-and-evaluation.md).
+**The automatic scores miss real errors**, so every December answer was also checked against the policies. The worst one: the agent presented Swiss parental leave as valid for a US office, and the scorer passed it because the answer ended with "contact People Operations". The [latest review](evaluation/results/2026-12-25-review.md) lists every failure and its fix. The fixes are in the current version, but the full evaluation has not been repeated since. Method and limits: [design and evaluation](design-and-evaluation.md).
 
 ## Architecture
 
@@ -173,8 +175,8 @@ python -m evaluation.run_eval --mode http --base-url https://hr-agent-rag.onrend
 python -m evaluation.ablation_topk
 ```
 
-**This is resumable.** Groq's free tier has a daily token quota (100k tokens/day at time of
-writing), which the 28-question eval set can approach or exceed in a single sitting, especially
+**This is resumable.** Groq's free tier has a daily token quota (200k tokens/day for
+`gpt-oss-120b` in December 2026), which the 28-question eval set can approach or exceed in a single sitting, especially
 alongside manual testing on the same day. Progress is saved to `evaluation/eval_progress.json`
 after every single question. If a run stops (rate limit hit, or anything else), rerunning the
 exact same command later skips every already-completed question and continues from where it

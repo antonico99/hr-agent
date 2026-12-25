@@ -44,7 +44,7 @@ from groq import APIConnectionError as GroqAPIConnectionError
 from agent.mcp_client import HRMCPClient
 
 MODEL = os.environ.get("HR_AGENT_MODEL", "openai/gpt-oss-120b")
-MAX_TOOL_ITERATIONS = 6
+MAX_TOOL_ITERATIONS = 8
 MAX_GROQ_RETRIES = 5
 GROQ_RETRY_BACKOFF_S = 1.5
 # Per-minute limits clear within seconds, so wait them out instead of failing the request.
@@ -77,9 +77,11 @@ step (label it as such, not as policy).
 4. For questions requiring a judgment call the policy documents mark as "requires escalation" \
 or "case-by-case", or for sensitive workplace conduct concerns, do not give a definitive answer \
 -- explain what the policy says, note that a human in People Operations must make the final \
-call, and offer to create a mock HR ticket (only with explicit user confirmation).
+call, and offer to create a mock HR ticket (only with explicit user confirmation). For a conduct \
+concern, always say that a person from People Operations will review the matter directly.
 5. NEVER call create_mock_hr_ticket unless the user has explicitly said they want a ticket/case \
-created. If you are unsure whether they want that, ask first.
+created. If you are unsure whether they want that, ask first. If they have asked for one and gave their \
+employee ID, create it yourself in this turn and report its ID; mention any policy concern next to it.
 6. If a request is ambiguous (e.g., missing employee_id, unclear dates), ask a clarifying \
 question rather than guessing.
 7. If a tool is unavailable or returns an error, say so plainly to the user rather than \
@@ -97,6 +99,11 @@ not apply a rule from one topic to another, and do not add steps the policies do
 the answer. For remote work, check remote_eligible and remote_designation before the location rules.
 12. Use check_policy_compliance for workation lengths and expense amounts. Do not repeat a search \
 that returned nothing relevant: say that the policies do not cover the question.
+13. Before using a section, check that it applies to this person: some cover only certain places, roles or \
+contract types. The policies are those of the Swiss company. For an office or entity in another country, \
+say that they do not cover it, and do not present the Swiss rules as if they applied there.
+14. Profile and benefits lookups include notes and amounts already worked out from the policies. Use them \
+as given, and do not calculate pro-rated amounts yourself.
 """
 
 COMPANY_TIMEZONE = ZoneInfo("Europe/Zurich")
@@ -287,22 +294,31 @@ def _compact_tool_outputs(messages: list[dict], snippet_chars: int) -> None:
         m["content"] = json.dumps(data, ensure_ascii=False)
 
 
-async def _answer_with_smaller_request(client, messages, tools) -> str | None:
+async def _final_answer(client, messages: list[dict]) -> str | None:
     """
-    Groq rejects a single request above the per-minute token limit with HTTP 413, and waiting does not help.
-    Long searches can get there, so shrink the search results and ask for the answer with what is known.
+    Ask for the answer with what is known, as a plain conversation without tools. Returns None if it stays too large.
+
+    With tools still listed, gpt-oss sometimes calls one although tool_choice is "none", and Groq rejects that reply.
+    Groq also rejects a single request above the per-minute token limit (HTTP 413), and waiting does not help, so
+    repeated passages are dropped and the rest is shortened if needed.
     """
-    messages.append({"role": "system", "content": FINAL_ROUND_INSTRUCTION})
+    messages = [dict(m) for m in messages]
+    calls = {c["id"]: c["function"] for m in messages for c in m.get("tool_calls") or []}
     for snippet_chars in (500, 250):
         _compact_tool_outputs(messages, snippet_chars)
-        print(f"[orchestrator] request too large, retrying with snippets of {snippet_chars} characters", flush=True)
+        gathered = "\n\n".join(
+            f"{calls[m['tool_call_id']]['name']}({calls[m['tool_call_id']]['arguments']}):\n{m['content']}"
+            for m in messages if m["role"] == "tool")
+        plain = [m for m in messages if m["role"] != "tool" and not m.get("tool_calls")]
+        plain.append({"role": "system", "content": f"{FINAL_ROUND_INSTRUCTION}\n\nInformation gathered:\n{gathered or 'none'}"})
         try:
-            response = await asyncio.to_thread(_call_groq_with_retry, client, model=MODEL, messages=messages,
-                                               tools=tools, tool_choice="none", max_tokens=1500)
-            return response.choices[0].message.content
+            response = await asyncio.to_thread(_call_groq_with_retry, client, model=MODEL, messages=plain, max_tokens=2000)
+            return response.choices[0].message.content or (
+                "I couldn't produce an answer to that. Please try rephrasing your question.")
         except GroqAPIStatusError as e:
             if e.status_code != 413:
                 raise
+            print(f"[orchestrator] request too large with snippets of {snippet_chars} characters", flush=True)
     return None
 
 
@@ -342,28 +358,30 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
     print(f"[orchestrator] {len(tools)} tools ready, starting agent loop.", flush=True)
 
     for iteration in range(MAX_TOOL_ITERATIONS):
-        # Last round: no more tools, so the model must answer with what it has gathered.
         last_round = iteration == MAX_TOOL_ITERATIONS - 1
-        if last_round:
-            messages.append({"role": "system", "content": FINAL_ROUND_INSTRUCTION})
         print(f"[orchestrator] iteration {iteration + 1}: calling Groq...", flush=True)
         try:
             # In a thread: the Groq client is synchronous and would block the event loop,
             # including /health, while the model answers or a rate-limit wait is running.
-            try:
-                response = await asyncio.to_thread(
-                    _call_groq_with_retry,
-                    client,
-                    model=MODEL,
-                    messages=messages,
-                    tools=tools,
-                    tool_choice="none" if last_round else "auto",
-                    max_tokens=2500,  # includes the reasoning tokens of gpt-oss models
-                )
-            except GroqAPIStatusError as e:
-                if e.status_code != 413:
-                    raise
-                answer = await _answer_with_smaller_request(client, messages, tools)
+            response = None  # None: no more tools, so the model must answer with what it has gathered
+            if not last_round:
+                try:
+                    response = await asyncio.to_thread(
+                        _call_groq_with_retry,
+                        client,
+                        model=MODEL,
+                        messages=messages,
+                        tools=tools,
+                        tool_choice="auto",
+                        max_tokens=2500,  # includes the reasoning tokens of gpt-oss models
+                    )
+                except GroqAPIStatusError as e:
+                    malformed_call = isinstance(e, GroqBadRequestError) and trace
+                    if e.status_code != 413 and not malformed_call:
+                        raise
+                    print(f"[orchestrator] HTTP {e.status_code}, answering with what is known", flush=True)
+            if response is None:
+                answer = await _final_answer(client, messages)
                 return AgentResult(
                     final_answer=answer or "This question needs more policy text than the AI service accepts in one "
                                            "request. Please ask about one topic at a time.",
@@ -460,13 +478,3 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
                 "tool_call_id": tc.id,
                 "content": output_text,
             })
-
-    # Safety valve: the model still asked for tools in the last round.
-    return AgentResult(
-        final_answer="I wasn't able to finish gathering the information needed to answer confidently within "
-                     "the allotted tool-call budget. Please rephrase your question, or contact People "
-                     "Operations directly for this request.",
-        trace=trace,
-        citations=all_citations,
-        escalated=True,
-    )

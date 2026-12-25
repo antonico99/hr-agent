@@ -48,8 +48,25 @@ def test_check_pto_balance():
     assert result["available_balance"] == 11.25
 
 
-def test_lookup_benefits_status_low_fte_ineligible():
-    # E1006 is 40% FTE -> should be ineligible for health/pension/wellness per policy table
+def test_benefits_entitlement_follows_policy_table():
+    def entitlement(employee_id):
+        return _dispatch("lookup_employee_profile", {"employee_id": employee_id})["benefits_entitlement"]
+    assert entitlement("E1001")["wellness_stipend_annual_chf"] == 600
+    assert entitlement("E1004")["wellness_stipend_annual_chf"] == 360   # 60% part-time; the model once said 300
+    fixed_term = entitlement("E1005")
+    assert fixed_term["health_supplement_eligible"] and fixed_term["pension_topup_eligible"]
+    assert not fixed_term["wellness_stipend_eligible"]
+    part_time_40 = entitlement("E1006")
+    assert part_time_40["health_supplement_eligible"] and not part_time_40["pension_topup_eligible"]
+
+
+def test_profile_says_when_a_role_is_on_site_only():
+    assert "On-site role" in _dispatch("lookup_employee_profile", {"employee_id": "E1003"})["remote_work_note"]
+    assert "Remote-eligible" in _dispatch("lookup_employee_profile", {"employee_id": "E1001"})["remote_work_note"]
+
+
+def test_lookup_benefits_status_not_yet_enrolled():
+    # E1006 is eligible for the health supplement (40% FTE) but has not enrolled
     result = _dispatch("lookup_benefits_status", {"employee_id": "E1006"})
     assert result["health_supplement_enrolled"] is False
     assert result["pension_topup_enrolled"] is False

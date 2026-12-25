@@ -263,6 +263,12 @@ output/logs, not anticipated in advance:
     `openai/gpt-oss-120b`, locking all dependencies (direct and indirect), and returning a clear message when
     the configured model no longer exists. Two agent-loop tests with a stand-in client were added.
 
+21. **A request can be too large for the per-minute limit, and "no tools" is not always respected**
+    (December 2026). Repeated searches pushed one request 10 tokens above Groq's 8,000 per minute, which
+    returns HTTP 413 and never succeeds by waiting. Separately, one question ended without an answer after
+    malformed tool calls. The last round is now sent as plain text without tools, with repeated
+    passages removed.
+
 ## Mock data plausibility
 
 The AI-generated mock employee/PTO/benefits records were reviewed for internal consistency
