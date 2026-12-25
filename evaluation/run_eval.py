@@ -63,7 +63,8 @@ def save_progress(progress: dict) -> None:
 
 # Fallback messages from agent/orchestrator.py: the agent gave up, so this is not a refusal or an answer.
 GAVE_UP_PHRASES = ("allotted tool-call budget", "trouble formatting a tool call",
-                   "couldn't reach Groq's API", "couldn't produce an answer", "no longer available")
+                   "couldn't reach Groq's API", "couldn't produce an answer", "no longer available",
+                   "one topic at a time")
 
 
 def score_answer(q: dict, answer_text: str, citations: list[dict], trace: list[dict], escalated: bool) -> dict:

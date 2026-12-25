@@ -7,7 +7,7 @@ from types import SimpleNamespace as NS
 
 import httpx
 import pytest
-from groq import NotFoundError, RateLimitError
+from groq import APIStatusError, NotFoundError, RateLimitError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from agent import orchestrator
@@ -110,3 +110,35 @@ async def test_last_round_forces_an_answer(monkeypatch):
     result = await orchestrator.run_agent("parental leave in the US?", mcp=FakeMCP())
     assert result.final_answer == "Not covered by the policies."
     assert [r["tool_choice"] for r in requests] == ["auto"] * (orchestrator.MAX_TOOL_ITERATIONS - 1) + ["none"]
+
+
+def too_large():
+    response = httpx.Response(413, request=httpx.Request("POST", "https://api.groq.com"))
+    return APIStatusError("Request too large: Limit 8000, Requested 8010", response=response, body={"error": {}})
+
+
+class SearchMCP(FakeMCP):
+    """Returns the same passages for every search, as similar searches do in practice."""
+
+    async def call_tool(self, name, arguments):
+        return json.dumps({"results": [{"doc_id": f"POL-00{i}", "doc_title": "t", "section_heading": "1. Scope",
+                                        "snippet": "x" * 500, "score": 0.5, "source_path": "p"} for i in range(5)]}, indent=2)
+
+
+@pytest.mark.asyncio
+async def test_too_large_request_is_shrunk_and_answered(monkeypatch):
+    call = NS(id="c", function=NS(name="search_policy_documents", arguments='{"query": "parental leave"}'))
+    search = NS(content=None, tool_calls=[call])
+    requests = use_replies(monkeypatch, [search, search, search, too_large(), NS(content="Not covered.", tool_calls=None)])
+    result = await orchestrator.run_agent("parental leave in the US?", mcp=SearchMCP())
+    assert result.final_answer == "Not covered." and not result.escalated
+    assert requests[-1]["tool_choice"] == "none"
+    tool_text = "".join(m["content"] for m in requests[-1]["messages"] if m["role"] == "tool")
+    assert tool_text.count("x" * 500) == 5  # 15 passages, 5 of them different
+
+
+@pytest.mark.asyncio
+async def test_request_that_stays_too_large_gets_a_clear_message(monkeypatch):
+    use_replies(monkeypatch, [too_large(), too_large(), too_large()])
+    result = await orchestrator.run_agent("everything about everything", mcp=SearchMCP())
+    assert "one topic at a time" in result.final_answer and result.escalated

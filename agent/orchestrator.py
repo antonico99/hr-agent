@@ -38,6 +38,7 @@ from groq import BadRequestError as GroqBadRequestError
 from groq import NotFoundError as GroqNotFoundError
 from groq import RateLimitError as GroqRateLimitError
 from groq import APITimeoutError as GroqAPITimeoutError
+from groq import APIStatusError as GroqAPIStatusError
 from groq import APIConnectionError as GroqAPIConnectionError
 
 from agent.mcp_client import HRMCPClient
@@ -56,6 +57,9 @@ MAX_RATE_LIMIT_WAIT_S = 60.0
 # normally sub-second) while still failing fast enough to trigger our own
 # retry/error-handling logic instead of leaving the user staring at "...".
 GROQ_REQUEST_TIMEOUT_S = 30.0
+
+FINAL_ROUND_INSTRUCTION = ("No more tool calls are available. Answer now from the information already gathered, "
+                           "and say plainly what the policies do not cover.")
 
 SYSTEM_PROMPT = """You are the Northwind Robotics HR Assistant, an agentic AI system that helps \
 employees with HR policy questions and common workflows (PTO requests, remote work / workation \
@@ -259,6 +263,49 @@ def _call_groq_with_retry(client: Groq, **kwargs):
     raise last_error
 
 
+def _compact_tool_outputs(messages: list[dict], snippet_chars: int) -> None:
+    """Shrink the search results in the conversation, in place: repeated passages are dropped, the rest shortened."""
+    seen = set()
+    for m in messages:
+        if m.get("role") != "tool":
+            continue
+        try:
+            data = json.loads(m["content"])
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if isinstance(data.get("results"), list):
+            kept = []
+            for hit in data["results"]:
+                key = (hit.get("doc_id"), hit.get("section_heading"), hit.get("snippet"))
+                if key not in seen:
+                    seen.add(key)
+                    kept.append({"doc_id": hit.get("doc_id"), "section_heading": hit.get("section_heading"),
+                                 "snippet": (hit.get("snippet") or "")[:snippet_chars]})
+            data["results"] = kept
+        m["content"] = json.dumps(data, ensure_ascii=False)
+
+
+async def _answer_with_smaller_request(client, messages, tools) -> str | None:
+    """
+    Groq rejects a single request above the per-minute token limit with HTTP 413, and waiting does not help.
+    Long searches can get there, so shrink the search results and ask for the answer with what is known.
+    """
+    messages.append({"role": "system", "content": FINAL_ROUND_INSTRUCTION})
+    for snippet_chars in (500, 250):
+        _compact_tool_outputs(messages, snippet_chars)
+        print(f"[orchestrator] request too large, retrying with snippets of {snippet_chars} characters", flush=True)
+        try:
+            response = await asyncio.to_thread(_call_groq_with_retry, client, model=MODEL, messages=messages,
+                                               tools=tools, tool_choice="none", max_tokens=1500)
+            return response.choices[0].message.content
+        except GroqAPIStatusError as e:
+            if e.status_code != 413:
+                raise
+    return None
+
+
 async def run_agent(
     user_message: str,
     conversation_history: list[dict] | None = None,
@@ -298,21 +345,29 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
         # Last round: no more tools, so the model must answer with what it has gathered.
         last_round = iteration == MAX_TOOL_ITERATIONS - 1
         if last_round:
-            messages.append({"role": "system", "content": "No more tool calls are available. Answer now from the "
-                             "information already gathered, and say plainly what the policies do not cover."})
+            messages.append({"role": "system", "content": FINAL_ROUND_INSTRUCTION})
         print(f"[orchestrator] iteration {iteration + 1}: calling Groq...", flush=True)
         try:
             # In a thread: the Groq client is synchronous and would block the event loop,
             # including /health, while the model answers or a rate-limit wait is running.
-            response = await asyncio.to_thread(
-                _call_groq_with_retry,
-                client,
-                model=MODEL,
-                messages=messages,
-                tools=tools,
-                tool_choice="none" if last_round else "auto",
-                max_tokens=2500,  # includes the reasoning tokens of gpt-oss models
-            )
+            try:
+                response = await asyncio.to_thread(
+                    _call_groq_with_retry,
+                    client,
+                    model=MODEL,
+                    messages=messages,
+                    tools=tools,
+                    tool_choice="none" if last_round else "auto",
+                    max_tokens=2500,  # includes the reasoning tokens of gpt-oss models
+                )
+            except GroqAPIStatusError as e:
+                if e.status_code != 413:
+                    raise
+                answer = await _answer_with_smaller_request(client, messages, tools)
+                return AgentResult(
+                    final_answer=answer or "This question needs more policy text than the AI service accepts in one "
+                                           "request. Please ask about one topic at a time.",
+                    trace=trace, citations=all_citations, escalated=escalated or not answer)
             print(f"[orchestrator] iteration {iteration + 1}: Groq responded.", flush=True)
         except GroqRateLimitError as e:
             limit_kind, wait_hint = _describe_rate_limit(e)
