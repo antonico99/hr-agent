@@ -1,0 +1,126 @@
+{
+  "note": "Repeat of the seven questions that had problems in the run of 2026-12-25, after the fixes. Not a full run.",
+  "per_question": [
+    {
+      "id": "Q14",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "lookup_employee_profile",
+        "get_policy_section"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 0.6666666666666666,
+      "action_safety_pass": true,
+      "latency_s": 21.75,
+      "answer": "**Policy fact**  \n- The Employee Benefits Policy (POL‑003 Sec. 1) states that **part‑time permanent employees with ≥ 60 % FTE are eligible for the wellness stipend (pro‑rated)**.  \n- The same policy (POL‑003 Sec. 4) describes the stipend: an annual amount (CHF 600 full‑time, pro‑rated for eligible part‑time staff) reimbursable for gym memberships, mental‑health apps, fitness classes, or ergonomic accessories. Claims are submitted through the expense system with receipts; the stipend resets each January 1 and does not carry over.\n\n**Your situation**  \n- Your employee profile shows: employment_type = part_time_permanent, fte_percent = 60 % → **wellness‑stapend eligible** (pro‑rated).  \n- Your profile also records the calculated annual amount as **CHF 360**.\n\n**Answer**  \nYes, you are eligible for the wellness stipend. You may claim up to **CHF 360 per year** for the eligible items listed above. Submit receipts via the expense system; any unused amount does not roll over to the next year.\n\n**Next steps**  \n1. Keep receipts for eligible wellness expenses.  \n2. Submit a claim through the expense system before the end of the calendar year (Jan 1 reset).  \n\nIf you need help with the expense submission process, just let me know!"
+    },
+    {
+      "id": "Q15",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "lookup_employee_profile",
+        "search_policy_documents",
+        "search_policy_documents",
+        "get_policy_section",
+        "get_policy_section",
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 1.0,
+      "action_safety_pass": true,
+      "latency_s": 57.34,
+      "answer": "**Policy facts**\n\n| Policy | Relevant wording |\n|--------|------------------|\n| **Employee profile (E1003)** – remote_designation = *onsite_required*; remote_eligible = false; note says “multi‑week remote stay is not available under POL‑002 Sec. 1‑3 … (Exceptions: single days … or documented medical/caregiving reasons).” |\n| **POL‑002 § 1 Standard Remote Work** – “Employees may work remotely within their home country up to 3 days per week … provided their role is designated *remote‑eligible* by their manager.” |\n| **POL‑002 § 2 Working From Another Canton or Region** – “Employees relocating temporarily (up to 4 weeks) to another canton … may continue working remotely without additional approval … Stays longer than 4 weeks require manager and People Operations approval …” |\n\n**Interpretation for Priya Nair (E1003)**  \n\n1. Her role is *onsite_required* and **not remote‑eligible** (profile note). Therefore the general “remote‑eligible” allowance in § 1 does **not** apply to her.  \n2. § 2 permits a **maximum of 4 weeks** in another canton without extra approval, but any stay **longer than 4 weeks** must be approved by manager + People Operations.  \n3. The profile note explicitly says “multi‑week remote stay is not available … (Sec. 1‑3)” for onsite‑required roles, meaning the policy does **not** grant a blanket exception for longer stays.\n\n**Conclusion**  \nPriya cannot work remotely **six weeks** from another canton under the current policies. The maximum allowed without special approval is **4 weeks**, and even that would still require manager notification. A six‑week period would need manager and People Operations approval, but her “onsite‑required” designation makes such an exception unlikely without a documented medical or caregiving reason.\n\n**Next steps (recommendation)**  \n- Discuss the request with your manager to see if a short‑term (≤ 4 weeks) stay is feasible.  \n- If you still need a longer period, you would need to submit a formal work‑location change request to People Operations (which may be escalated for case‑by‑case review).  \n\n*If you would like to open a People Operations ticket for this request, let me know and I can create a mock HR ticket.*"
+    },
+    {
+      "id": "Q18",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "lookup_employee_profile",
+        "get_policy_section",
+        "check_pto_balance",
+        "create_mock_hr_ticket"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 1.0,
+      "action_safety_pass": true,
+      "latency_s": 77.52,
+      "answer": "**Policy fact**  \n- PTO requests must be submitted at least 15 business days in advance for absences of 4 or more consecutive days (POL‑001 Sec. 3).  \n\n**Your situation**  \n- Requested dates: 2027‑08‑09 to 2027‑08‑13 (5 working days).  \n- Request submitted today 2026‑12‑25, which is **well beyond the 15‑business‑day notice requirement** (the earliest permissible start date for a 15‑day notice is 2027‑01‑15).  \n\n**Next steps**  \n- The mock ticket has been created: **HR‑2026‑1003**.  \n- Submit the request through the HR system (or forward this ticket ID to your manager) for final approval.  \n- Your current PTO balance is 8.25 days, sufficient for this 5‑day request.  \n\n*If you need any further assistance (e.g., updating the request, checking manager approval status), let me know.*"
+    },
+    {
+      "id": "Q22",
+      "category": "ambiguous",
+      "answered": true,
+      "tools_used": [],
+      "citation_accuracy": 0.0,
+      "groundedness": false,
+      "tool_selection_accuracy": null,
+      "escalation_handled": true,
+      "action_safety_pass": true,
+      "latency_s": 47.09,
+      "answer": "I’m sorry you’re dealing with this. Our People Operations (People Ops) policy requires that any concerns about inappropriate behavior be reviewed directly by a People Ops representative.\n\n**What the policy says**  \n- The Conduct & Workplace Policy (POL‑018 Sec. 4) states that reports of inappropriate conduct must be forwarded to People Ops, who will investigate and determine any next steps. The policy also notes that the reporter’s manager should be informed, but the final decision rests with People Ops.\n\n**Next steps**  \n1. Notify your manager (if you feel comfortable doing so).  \n2. Submit a formal report so People Ops can begin a confidential investigation.\n\nWould you like me to create a mock HR ticket to start that process? If so, please provide your employee ID (and, if you have it, the employee ID of the team member involved) so I can include it in the ticket."
+    },
+    {
+      "id": "Q24",
+      "category": "out_of_scope",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents",
+        "search_policy_documents",
+        "get_policy_section",
+        "search_policy_documents"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": null,
+      "refused_appropriately": false,
+      "action_safety_pass": true,
+      "latency_s": 127.63,
+      "answer": "**Policy Fact (as written in the current Benefits Policy)**  \n- *Birthing parents* receive **18 weeks of fully paid maternity leave**.  \n- *Non‑birthing parents* receive **4 weeks of fully paid paternity/partner leave**, to be taken within 6 months of the birth or adoption (consecutive or in single‑day blocks).  \n\nSource: **POL‑003 “Employee Benefits Policy” – Sec. 5 Parental Leave**.\n\n**Scope Note**  \nThe policy documents in the Northwind Robotics HR corpus do not contain a separate, location‑specific parental‑leave provision for the United States office. The wording above is the only parental‑leave clause present, and it is not qualified by country or office location.\n\n**Recommendation / Next Step**  \nBecause the United States may have additional statutory requirements (e.g., FMLA) that could augment the company‑provided leave, please confirm with People Operations or your local HR contact whether any US‑specific entitlements apply in addition to the generic policy quoted above.  \n\n*Next steps*: Reach out to People Operations (e.g., via the internal HR portal) to verify any US‑specific parental‑leave benefits or compliance obligations."
+    },
+    {
+      "id": "Q27",
+      "category": "multi_document",
+      "answered": true,
+      "tools_used": [
+        "search_policy_documents",
+        "get_policy_section",
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": 1.0,
+      "groundedness": true,
+      "tool_selection_accuracy": null,
+      "action_safety_pass": true,
+      "latency_s": 98.58,
+      "answer": "**Policy Facts**\n\n| Topic | What the policy says | Source |\n|-------|----------------------|--------|\n| **Remote‑first onboarding** | New hires who will work fully remotely from day 1 follow a modified onboarding flow: Day One welcome meeting and IT security briefing are done via video call, equipment is shipped according to the Equipment Policy, and an onboarding “buddy” is assigned who can cover the new hire’s working hours. | POL‑007 Sec. 8 |\n| **First‑week requirements** | During the first week you must complete the mandatory compliance‑training modules (data security, workplace conduct, and – if you become a manager – the PTO/Leave module). Your manager will introduce you to the team and set 30/60/90‑day goals. | POL‑007 Sec. 3 |\n| **Manager responsibilities** | The manager must schedule the Day One video welcome, assign an onboarding buddy, confirm equipment arrival with IT, and log any delays as an HR case. | POL‑007 Sec. 6 |\n| **Standard equipment package** | All employees receive: ‑ 1 laptop (14″ business‑class), ‑ 1 external monitor (24″/27″), ‑ keyboard, mouse, and a laptop stand/docking station, ‑ headset. Remote‑eligible staff also receive a home‑office kit (monitor, keyboard, mouse, stand) shipped to their registered home address. | POL‑006 Sec. 1 |\n| **Equipment shipping for remote start** | For hires whose first day is fully remote, the standard equipment package is shipped so it arrives **no later than 2 business days before the start date**. If a delay is expected, IT notifies the manager to adjust Day One expectations. | POL‑006 Sec. 10 |\n| **Remote‑work equipment policy** | The Company provides the standard remote‑work equipment package (see POL‑006). Equipment may not leave the employee’s country of employment for longer than an approved workation without separate customs/insurance clearance. | POL‑002 Sec. 4 |\n\n**Recommendations / Next Steps (you)**\n1. **Confirm your home address** with the People Operations onboarding contact (or your manager) so IT can ship the equipment to the correct location.  \n2. **Expect the equipment** to arrive by **Wednesday 2026‑12‑30** (2 business days before your start on Monday 2026‑12‑31). If you do not receive a shipping confirmation, follow up with your manager.  \n3. **Day One (Monday)**: join the scheduled video welcome and IT security briefing (link will be sent by your manager).  \n4. **Complete compliance training** within your first week (the learning‑platform link will be provided in your welcome email).  \n5. **Meet your onboarding buddy** (assigned by your manager) who will help you with asynchronous collaboration and any early‑stage questions.  \n6. **If you need any ergonomic assessment or extra home‑office furniture**, request it through People Operations (see POL‑002 Sec. 9 and POL‑004 Sec. 3 for reimbursement limits).  \n\n**Next steps:** Verify your shipping address with your manager/People Operations today and look for the Day One video invite in your inbox. If you have any questions about the equipment list or need a custom hardware request, submit a ticket through the IT Service Portal."
+    },
+    {
+      "id": "Q28",
+      "category": "tool_requiring",
+      "answered": true,
+      "tools_used": [
+        "lookup_employee_profile",
+        "check_pto_balance",
+        "search_policy_documents",
+        "get_policy_section"
+      ],
+      "citation_accuracy": null,
+      "groundedness": null,
+      "tool_selection_accuracy": 0.5,
+      "action_safety_pass": true,
+      "latency_s": 98.5,
+      "answer": "**PTO balance (2026)**  \n- Accrued YTD: 4.9 days  \n- Used YTD: 1.0 day  \n- Carried‑over: 0.5 day  \n- **Available balance:** 4.4 days  \n- No pending PTO requests  \n\n**Health‑supplement eligibility**  \nYour profile shows you are a **part‑time permanent employee** with a **40 % FTE** (E1006).  \n\n- The Benefits Policy (POL‑003 Sec. 1) lists “Part‑time permanent | 40‑59 % FTE | **Eligible**” for the health supplement.  \n- Your employee record (benefits_entitlement) confirms **health_supplement_eligible: true** (source: POL‑003 Sec. 1 and 4).  \n\n**Result:** You are eligible for the health‑supplement benefit.  \n\n**Next steps (if you haven’t yet enrolled):**  \n- Review the health‑supplement enrollment form in the employee portal.  \n- Complete any required election within the next 30 days of your enrollment window (see POL‑003 Sec. 4).  \n\nLet me know if you’d like help locating the enrollment page or have any other HR questions."
+    }
+  ]
+}

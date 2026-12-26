@@ -155,3 +155,32 @@ async def test_request_that_stays_too_large_gets_a_clear_message(monkeypatch):
     use_replies(monkeypatch, [too_large(), too_large(), too_large()])
     result = await orchestrator.run_agent("everything about everything", mcp=SearchMCP())
     assert "one topic at a time" in result.final_answer and result.escalated
+
+
+@pytest.mark.asyncio
+async def test_invented_policy_is_sent_back_once(monkeypatch):
+    call = NS(id="c", function=NS(name="search_policy_documents", arguments='{"query": "conduct"}'))
+    invented = "See POL\u2011018\u202fSec.\u202f4."  # typographic characters, as gpt-oss writes them
+    requests = use_replies(monkeypatch, [NS(content=invented, tool_calls=None), NS(content=None, tool_calls=[call]),
+                                         NS(content="See POL-003 Sec. 1.", tool_calls=None)])
+    result = await orchestrator.run_agent("someone behaves badly", mcp=SearchMCP())
+    assert result.final_answer == "See POL-003 Sec. 1."
+    assert any("POL-018 was not found" in (m["content"] or "") for m in requests[1]["messages"] if m["role"] == "system")
+
+
+@pytest.mark.asyncio
+async def test_error_that_stays_is_shown_to_the_reader(monkeypatch):
+    use_replies(monkeypatch, [NS(content="See POL-018.", tool_calls=None)] * 2)
+    result = await orchestrator.run_agent("hello", mcp=FakeMCP())
+    assert result.final_answer.startswith("See POL-018.") and "Please check before relying on this" in result.final_answer
+
+
+def test_weekday_must_match_the_date():
+    assert orchestrator._find_problems("Start on **Monday\u202f2026\u201112\u201131**, equipment by Wednesday 2026-12-30.", []) \
+        == ["2026-12-31 is a Thursday, not a Monday"]
+    assert orchestrator._find_problems("Mon 2026-12-28 to Fri 2027-01-01, not Monday 2026-13-45", []) == []
+
+
+def test_policies_named_earlier_in_the_conversation_may_be_cited():
+    history = [{"role": "assistant", "content": "POL-002 Sec. 3 allows 20 days."}, {"role": "tool", "content": '{"doc_id": "POL-001"}'}]
+    assert orchestrator._find_problems("As POL-002 and POL-001 say", history) == []

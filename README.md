@@ -37,7 +37,7 @@ An **agentic RAG assistant that answers HR questions and checks them against com
 
 The December latencies include waiting for the free tier's per-minute limit. July and December are not a pure model comparison: the corpus, prompt and embedding runtime also changed.
 
-**The automatic scores miss real errors**, so every December answer was also checked against the policies. The worst one: the agent presented Swiss parental leave as valid for a US office, and the scorer passed it because the answer ended with "contact People Operations". The [latest review](evaluation/results/2026-12-25-review.md) lists every failure and its fix. The fixes are in the current version, but the full evaluation has not been repeated since. Method and limits: [design and evaluation](design-and-evaluation.md).
+**The automatic scores miss real errors**, so every December answer was also checked against the policies. The worst one: the agent presented Swiss parental leave as valid for a US office, and the scorer passed it because the answer ended with "contact People Operations". The [latest review](evaluation/results/2026-12-25-review.md) lists every failure and its fix. A [repeat of the seven problem questions](evaluation/results/2026-12-26-repeat-review.md) improved three and made two worse, one with an invented policy. The agent now checks cited policies and weekdays in code. The full evaluation has not been repeated since, so the score stays 24 of 28. Method and limits: [design and evaluation](design-and-evaluation.md).
 
 ## Architecture
 

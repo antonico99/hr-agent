@@ -74,6 +74,7 @@ def _entitlements(emp: dict) -> dict:
         wellness = round(WELLNESS_STIPEND_CHF * fte / 100) if fte >= 60 else 0
     return {
         "source": "POL-003 Sec. 1 and 4",
+        "note": "Eligible does not mean enrolled. Call lookup_benefits_status for the enrollment before answering.",
         "health_supplement_eligible": health,
         "pension_topup_eligible": pension,
         "wellness_stipend_eligible": wellness > 0,
@@ -85,9 +86,13 @@ def _remote_work_note(emp: dict) -> str:
     if emp["remote_eligible"]:
         return "Remote-eligible: POL-002 Sec. 1-3 apply."
     return ("On-site role, not remote-eligible: an ongoing or multi-week remote stay is not available under POL-002 Sec. 1-3, "
-            "in any canton or country. Exceptions: single days at manager discretion (Sec. 11), or a temporary "
+            "in any canton or country. The 4 weeks in another canton (Sec. 2) do not apply either. Exceptions: single days at manager discretion (Sec. 11), or a temporary "
             "arrangement for documented medical or caregiving reasons (Sec. 10).")
 
+
+# Sent with every policy text, because the texts themselves do not say that they are for Switzerland only.
+POLICY_SCOPE = ("These policies cover employees of the Swiss company, Northwind Robotics AG. They do not cover offices or entities "
+                "in other countries: for those, say that no policy is available and do not quote the Swiss rules.")
 
 TOOLS = [
     Tool(
@@ -213,7 +218,7 @@ def _dispatch(name: str, args: dict) -> dict:
             hits = rag_search(args["query"], top_k=args.get("top_k", 5))
         except RagUnavailableError as e:
             return {"error": f"Policy search is temporarily unavailable: {e}"}
-        return {"results": hits}
+        return {"scope": POLICY_SCOPE, "results": hits}
 
     if name == "get_policy_section":
         try:
@@ -222,7 +227,7 @@ def _dispatch(name: str, args: dict) -> dict:
             return {"error": f"Policy lookup is temporarily unavailable: {e}"}
         if not section:
             return {"error": f"No section '{args['section_heading']}' found in {args['doc_id']}"}
-        return section
+        return section | {"scope": POLICY_SCOPE}
 
     if name == "lookup_employee_profile":
         emp = _find_employee(args["employee_id"])
@@ -241,7 +246,9 @@ def _dispatch(name: str, args: dict) -> dict:
         if not ben:
             return {"error": f"No benefits record found for employee {args['employee_id']}"}
         # "enrolled" and "eligible" can differ, e.g. when a benefit has not been elected yet.
-        return ben | {"benefits_entitlement": _entitlements(_find_employee(args["employee_id"]))}
+        entitlement = _entitlements(_find_employee(args["employee_id"]))
+        entitlement["note"] = "Eligible does not mean enrolled. If the record shows no enrollment, say so."
+        return ben | {"benefits_entitlement": entitlement}
 
     if name == "create_mock_hr_ticket":
         if not args.get("user_confirmed"):

@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rag.ingest import chunk_document, POLICY_DIR
+from mcp_server import server
 from mcp_server.server import _dispatch, _find_employee
 
 
@@ -102,3 +103,10 @@ def test_check_policy_compliance_expense_thresholds():
     assert _dispatch("check_policy_compliance", {"topic": "expense_threshold", "value": "150"})["verdict"] == "auto_approved"
     assert _dispatch("check_policy_compliance", {"topic": "expense_threshold", "value": "500"})["verdict"] == "manager_and_finance_review"
     assert _dispatch("check_policy_compliance", {"topic": "expense_threshold", "value": "1500"})["verdict"] == "director_approval_required"
+
+
+def test_tool_output_states_what_the_answers_got_wrong(monkeypatch):
+    monkeypatch.setattr(server, "rag_get_section", lambda *a: {"doc_id": "POL-003", "text": "18 weeks"})
+    assert "Swiss company" in _dispatch("get_policy_section", {"doc_id": "POL-003", "section_heading": "5. Parental Leave"})["scope"]
+    assert "Sec. 2) do not apply" in _dispatch("lookup_employee_profile", {"employee_id": "E1003"})["remote_work_note"]
+    assert "lookup_benefits_status" in _dispatch("lookup_employee_profile", {"employee_id": "E1004"})["benefits_entitlement"]["note"]

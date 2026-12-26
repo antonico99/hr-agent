@@ -61,6 +61,8 @@ GROQ_REQUEST_TIMEOUT_S = 30.0
 FINAL_ROUND_INSTRUCTION = ("No more tool calls are available. Answer now from the information already gathered, "
                            "and say plainly what the policies do not cover.")
 
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
 SYSTEM_PROMPT = """You are the Northwind Robotics HR Assistant, an agentic AI system that helps \
 employees with HR policy questions and common workflows (PTO requests, remote work / workation \
 eligibility, expense compliance, benefits questions, onboarding, and workplace conduct questions).
@@ -222,6 +224,39 @@ def _describe_rate_limit(e: "GroqRateLimitError") -> tuple[str, str]:
     return limit_kind, wait_hint
 
 
+def _plain(text: str | None) -> str:
+    """gpt-oss writes typographic hyphens and narrow spaces, for example in "POL\u2011008\u202fSec.\u202f4"."""
+    return re.sub(r"[\u00a0\u2007\u2009\u202f]", " ", re.sub(r"[\u2010-\u2015]", "-", text or ""))
+
+
+def _find_problems(answer: str, messages: list[dict]) -> list[str]:
+    """
+    Errors in an answer that code can prove: a cited policy that no tool returned, and a weekday that does not match
+    its date. Both have happened: the agent once cited a "POL-018", which does not exist, without searching.
+    """
+    text = _plain(answer)
+    known = set(re.findall(r"POL-\d+", " ".join(_plain(m.get("content")) for m in messages if m["role"] != "system")))
+    problems = [f"{doc} was not found by any search in this conversation"
+                for doc in sorted(set(re.findall(r"POL-\d+", text)) - known)]
+    for name, day in re.findall(rf"\b({'|'.join(WEEKDAYS)}|{'|'.join(w[:3] for w in WEEKDAYS)})\b[,*_ ]+(\d{{4}}-\d\d-\d\d)",
+                                text, re.IGNORECASE):
+        try:
+            actual = WEEKDAYS[date.fromisoformat(day).weekday()]
+        except ValueError:
+            continue
+        if not actual.startswith(name.lower()):
+            problems.append(f"{day} is a {actual.capitalize()}, not a {name.capitalize()}")
+    return list(dict.fromkeys(problems))
+
+
+def _with_warning(answer: str, messages: list[dict]) -> str:
+    """Tell the reader about errors that are still there after the correction round."""
+    problems = _find_problems(answer, messages)
+    if not problems:
+        return answer
+    return f"{answer}\n\n**Please check before relying on this:** {'; '.join(problems)}. People Operations can confirm."
+
+
 def _short_wait_seconds(e: "GroqRateLimitError") -> float | None:
     """Seconds to wait before retrying, or None if the limit is daily or the wait is unknown or long."""
     limit_kind, wait_hint = _describe_rate_limit(e)
@@ -357,6 +392,7 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
     tools = _mcp_tools_to_openai_format(mcp_tools)
     print(f"[orchestrator] {len(tools)} tools ready, starting agent loop.", flush=True)
 
+    corrected = False
     for iteration in range(MAX_TOOL_ITERATIONS):
         last_round = iteration == MAX_TOOL_ITERATIONS - 1
         print(f"[orchestrator] iteration {iteration + 1}: calling Groq...", flush=True)
@@ -383,8 +419,9 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
             if response is None:
                 answer = await _final_answer(client, messages)
                 return AgentResult(
-                    final_answer=answer or "This question needs more policy text than the AI service accepts in one "
-                                           "request. Please ask about one topic at a time.",
+                    final_answer=_with_warning(answer, messages) if answer else
+                    "This question needs more policy text than the AI service accepts in one request. "
+                    "Please ask about one topic at a time.",
                     trace=trace, citations=all_citations, escalated=escalated or not answer)
             print(f"[orchestrator] iteration {iteration + 1}: Groq responded.", flush=True)
         except GroqRateLimitError as e:
@@ -430,9 +467,21 @@ async def _run_agent_loop(client, mcp, messages, trace, all_citations, escalated
         tool_calls = choice_message.tool_calls
 
         if not tool_calls:
+            problems = _find_problems(choice_message.content, messages)
+            if problems and not corrected:
+                print(f"[orchestrator] answer sent back: {problems}", flush=True)
+                corrected = True
+                # The draft goes into the instruction: as an assistant message, its invented source would count as known.
+                messages.append({"role": "system", "content":
+                                 f"Your draft has errors: {'; '.join(problems)}. Search the policies for what you need, then "
+                                 "write the complete answer again. Cite only policies that a tool returned, take dates from "
+                                 "the calendar, and do not mention this correction.\n\n"
+                                 f"Draft:\n{choice_message.content}"})
+                continue
             print(f"[orchestrator] iteration {iteration + 1}: no tool calls, final answer ready.", flush=True)
             final_text = choice_message.content or (
                 "I couldn't produce an answer to that. Please try rephrasing your question.")
+            final_text = _with_warning(final_text, messages)
             return AgentResult(final_answer=final_text, trace=trace, citations=all_citations, escalated=escalated)
 
         print(f"[orchestrator] iteration {iteration + 1}: {len(tool_calls)} tool call(s) requested: "
